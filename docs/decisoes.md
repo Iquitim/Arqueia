@@ -1,0 +1,105 @@
+# Registro de decisões
+
+Atualizado em 2026-12-21.
+
+## Confirmadas
+
+| ID | Decisão |
+|---|---|
+| D-01 | A Arqueia desenvolve SLMs e IA clássica, com todas as famílias previstas desde o início |
+| D-02 | O centro é desenvolver a arquitetura, e treinar é uma etapa |
+| D-03 | Não há divisão do escopo em fatias. A ordem de construção segue dependências |
+| D-04 | "Fronteira" é a melhor qualidade para o hardware da pessoa, com técnicas atuais |
+| D-05 | O harness faz parte do produto: memória, MCP, A2A e grafos |
+| D-06 | Modelos abertos prontos podem ser trazidos para ajuste fino e para entender como funcionam |
+| D-07 | Público principal: analista guiado e didático, com aprofundamento para o pesquisador |
+| D-08 | Canvas em grafo livre desde o início, com blocos prontos e validação |
+| D-09 | Referência mínima: 4 núcleos, 8 GB de RAM, sem GPU. GPU opcional |
+| D-10 | Windows primeiro, com núcleo portável |
+| D-11 | "Grafos" cobre os três sentidos: conhecimento, execução e redes neurais de grafos (GNN) |
+| D-12 | Ollama é integração opcional. A Arqueia abre modelos por conta própria |
+| D-13 | Código aberto sob licença Apache 2.0. A marca Arqueia não é cedida pela licença |
+| D-14 | Nenhum arquivo de código passa de 800 linhas |
+| D-15 | Segurança, desempenho, UX e modularização orientam o SDD |
+| D-16 | Primeira versão pública: só blocos próprios e extensões importadas manualmente, com aprovação. Loja depois |
+| D-17 | Windows em dois formatos: instalável e portátil |
+| D-18 | Spec 001 aprovada em 2026-12-19 |
+| D-19 | A experiência e a abertura se inspiram no Desata |
+| D-20 | ~~Quatro espaços: Dados, Arquitetura, Laboratório e Harness~~ Substituída pela D-28 |
+| D-21 | Temas claro e escuro com a mesma qualidade, e paleta em torno do roxo do logo |
+| D-22 | Ensino dentro do próprio trabalho, com lições curtas opcionais |
+| D-23 | Constituição e spec 002 aprovadas em 2026-12-19 |
+| D-24 | Maquete navegável descartável autorizada, sem motor de IA e sem instalação |
+| D-25 | Sem modo avançado: uma experiência só, com profundidade progressiva. Ajusta a D-07 |
+| D-26 | Direção visual da maquete aprovada, com mais ousadia didática no Raio X e no treino |
+| D-27 | Variante do logo para fundo escuro aprovada |
+| D-28 | ~~Dois tipos de projeto. Modelo: Dados, Arquitetura e Laboratório. Agente: Montagem, Conhecimento e Execução. Pontes nos dois sentidos~~ Substituída pela D-29 |
+| D-29 | Um canvas só. Cada modelo é uma cápsula que se abre no lugar, e dados, agente e apoios ficam do lado de fora. Não há mais tipos de projeto nem abas |
+| D-30 | Exemplo didático do Transformer por dentro, com os números de um modelo pequeno treinado de verdade |
+| D-31 | O rebranding refaz a experiência e mantém nome, logo e paleta roxa |
+| D-32 | O exemplo principal conta uma história só, a central de entregas. O contador de histórias fica como lição do Transformer |
+| D-33 | Modelos se ligam entre si e a blocos de decisão, com poucos blocos novos no início |
+| D-34 | O agente se abre como cápsula, do mesmo jeito que os modelos |
+| D-35 | O fluxo e o agente só trocam de versão quando a pessoa escolhe |
+| D-36 | Três partes nos dados: estudo, ajuste e prova final. A prova final não participa das escolhas |
+| D-37 | A cápsula abre no lugar e a volta é à posição exata, com mapa pequeno. Na primeira vez abre o exemplo; depois, o último projeto. Nomes simples, com o técnico ao lado |
+| D-38 | Refino em sete etapas: 1 verdade, 2 fluxo de verdade, 3 uma história só, 4 meu dado e meu modelo, 5 agente que se abre, 6 entender por dentro, 7 montagem e acabamento. Observar pessoas depois das etapas 3 e 4 |
+| D-39 | Devem ter suporte: modelos multimodais, incluindo gerar áudio, imagem e vídeo, e uma gama de exemplos e métodos, sem depender só de árvore nem só da LEBRE |
+| D-40 | Código de produção autorizado em 2026-12-21, até a versão 0.1: programa, portátil, instalador e guia, sem paradas para aprovação |
+| D-41 | Cada modelo tem o seu próprio desenho e a sua conta: dendrograma, rede, função logística e assim por diante. O Transformer segue o diagrama do artigo original, com a matemática preenchida |
+| D-42 | Blocos, Detalhes e Resultados trocam de lugar, mudam de tamanho, recolhem e somem, como no Desata |
+| D-43 | O projeto tem um arquivo próprio, `.arqueia`, com Salvar, Salvar como e Abrir. O salvamento automático continua como rede de segurança |
+| D-44 | Só o instalador registra a extensão no Windows. O portátil não muda nada no computador |
+| D-45 | As decisões servem a qualquer área, em três grupos: Usar modelos, Trabalhar a tabela e Decidir. Os exemplos novos ficam fora do mundo das entregas |
+| D-46 | A fórmula escrita pela pessoa é lida por um interpretador próprio, só com contas |
+| D-47 | Os painéis se ajustam à janela até a pessoa arrumá-los. O tamanho da interface é da janela inteira, com Ctrl + e Ctrl − |
+| D-48 | Maquetes em `docs/maquetes`, marca em `marca`, e tudo o que é gerado em `build` e `dist` |
+| D-49 | Código aberto em `github.com/Iquitim/Arqueia`, no mesmo formato do Desata: instalador, portátil, guia e somas SHA-256 em cada versão publicada |
+
+## Hipóteses a validar
+
+| ID | Hipótese | Como validar |
+|---|---|---|
+| H-01 | Modelos do zero de 1 a 5 milhões de parâmetros são confortáveis em CPU | Medição nos três níveis da spec 001 |
+| H-02 | Essa faixa gera texto pt-BR coerente em domínio estreito | Experimento comparado a n-gramas |
+| H-03 | Ajuste fino de modelo aberto bem pequeno cabe em 8 GB | Medição de memória e tempo |
+| H-04 | Um mesmo contrato atende famílias muito diferentes | Desenho com SLM, árvore, LEBRE e regras |
+| H-05 | Nenhuma ferramenta reúne as três camadas | Análise de concorrentes mais ampla |
+| H-06 | O analista entende um grafo livre de arquitetura | Teste com protótipo |
+| H-07 | Imagem e áudio pequenos podem ser gerados por modelos treinados do zero em CPU | Experimento em miniatura, com tempo e memória medidos |
+| H-08 | Gerar vídeo em 8 GB sem GPU só é viável com poucos quadros e baixa resolução | Medição com modelo próprio e com modelo aberto |
+
+## Escolhas técnicas da 0.1
+
+Feitas por mim dentro da autorização da D-40. Podem ser revistas.
+
+| ID | Escolha | Motivo |
+|---|---|---|
+| T-01 | Python 3.14, NumPy, FastAPI em 127.0.0.1, janela em WebView2 e interface em módulos JavaScript sem framework | Mesma base do Desata, sem etapa de compilação |
+| T-02 | Transformer escrito em NumPy, com gradiente próprio conferido em teste | Dá para mostrar cada conta, e o pacote não precisa do PyTorch |
+| T-03 | scikit-learn só ensina. A previsão usa formato próprio, sem pickle | Abrir um modelo não executa código |
+| T-04 | SciPy com HiGHS para otimização. Responde à A-12 | Já faz parte do SciPy e prova quando a solução é a melhor |
+| T-05 | MCP 2025-11-25 e 2026-07-28; A2A 1.0 e 0.3 | Atende os servidores novos e os que ainda não mudaram |
+| T-06 | Imagem, som e vídeo viram pedaços e usam o mesmo Transformer. Responde em parte à A-13 | Uma arquitetura só para aprender |
+| T-07 | Uma janela por pasta de dados, porta local fixa e chave nova a cada abertura | Evita duas gravações no mesmo projeto e acesso de outras páginas |
+
+## Em aberto
+
+| ID | Questão |
+|---|---|
+| A-01 | Assinatura no Windows. Recomendação: SignPath Foundation, com a Microsoft Store avaliada em paralelo |
+| A-04 | Fronteira final com o ML tabular do Desata |
+| A-05 | Corpora pt-BR e suas licenças |
+| A-06 | Recrutamento de voluntários com notebooks comuns, pois não há máquina de referência |
+| A-08 | Adoção da ferramenta Spec Kit ou só da sua estrutura |
+| A-09 | Avaliação da maquete por analistas sem experiência em IA |
+| A-10 | Detalhes do canvas recolhidos até haver seleção: aplicado na maquete, a confirmar |
+| A-11 | Avaliação das etapas 1 a 3 do refino na maquete (D-38). As specs 001 e 002 só serão emendadas depois dela |
+| A-12 | Pesquisa operacional como família do produto. A maquete já traz plano do dia e equipe. Falta decidir o escopo e o solver. Candidatos: HiGHS e OR-Tools, com licenças a confirmar |
+| A-13 | Quais tarefas multimodais vêm primeiro, e o que é treinado do zero ou parte de modelos abertos |
+
+## Fora de escopo
+
+- Treinar modelos de porte comercial.
+- Refazer o ETL e os dashboards do Desata.
+- Exigir nuvem, conta ou GPU.

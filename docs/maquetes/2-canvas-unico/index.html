@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file:">
+<title>Arqueia · maquete</title>
+<link rel="icon" href="../../../marca/Arqueia-simbolo.svg">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/estudio.css">
+<link rel="stylesheet" href="css/canvas.css">
+<link rel="stylesheet" href="css/dentro.css">
+</head>
+<body>
+<div id="app">
+  <div id="aviso-maquete"><b>Maquete.</b> Os dados são fictícios e os modelos são miniaturas, mas o treino e os resultados deles são calculados aqui, de verdade.</div>
+  <header id="topo">
+    <div class="marca"><img id="logo" src="../../../marca/Arqueia-logo-horizontal.svg" alt="ArqueIA"><button class="botao leve" data-acao="projeto" data-ic="novo">Exemplos e novo</button><nav id="trilha" class="linha" aria-label="Onde estou"></nav></div>
+    <div class="acoes"><button class="icone" data-acao="tema" data-ic="tema" aria-label="Trocar tema" data-dica="Trocar tema"></button><button class="icone" data-acao="ajuda" data-ic="ajuda" aria-label="Ajuda" data-dica="Ajuda (F1)"></button><button class="botao principal" data-acao="executar" data-ic="tocar">Executar</button></div>
+  </header>
+  <main id="estudio">
+    <aside id="lista" aria-label="Blocos"><input type="search" id="busca" placeholder="Buscar bloco (Ctrl+K)" aria-label="Buscar bloco"><div id="blocos"></div></aside>
+    <section id="centro" aria-label="Canvas">
+      <div id="canvas"></div>
+      <div class="ferramentas" role="toolbar" aria-label="Canvas"><button class="icone" data-acao="desfazer" data-ic="desfazer" aria-label="Desfazer" data-dica="Desfazer (Ctrl+Z)"></button><button class="icone" data-acao="refazer" data-ic="refazer" aria-label="Refazer" data-dica="Refazer (Ctrl+Y)"></button><i></i><button class="icone" data-acao="menos" data-ic="menos" aria-label="Afastar"></button><span id="zoom-valor">100%</span><button class="icone" data-acao="mais" data-ic="mais" aria-label="Aproximar"></button><button class="icone" data-acao="tudo" data-ic="ajustar" aria-label="Ver tudo" data-dica="Ver tudo"></button></div>
+    </section>
+    <aside id="painel" aria-label="Detalhes"></aside>
+    <section id="doca" aria-label="Resultado, conversa, treino e versões"></section>
+  </main>
+</div>
+<div id="dentro" class="oculto" role="dialog" aria-modal="true" aria-labelledby="dt-titulo"></div>
+<dialog id="dialogo" aria-labelledby="dialogo-titulo"></dialog>
+<div id="dica" class="oculto" role="tooltip"></div>
+<div id="recado" class="oculto" role="status"></div>
+<script src="js/icones.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/nucleo/tensor.js"></script>
+<script src="js/nucleo/slm.js"></script>
+<script src="js/nucleo/acervo.js"></script>
+<script src="js/nucleo/serie.js"></script>
+<script src="js/nucleo/tabela.js"></script>
+<script src="js/blocos.js"></script>
+<script src="js/projeto.js"></script>
+<script src="js/treinos.js"></script>
+<script src="js/nucleo/fluxo.js"></script>
+<script src="js/nucleo/condutor.js"></script>
+<script src="js/nucleo/exemplo-treinado.js"></script>
+<script src="js/graficos.js"></script>
+<script src="js/resultado.js"></script>
+<script src="js/canvas.js"></script>
+<script src="js/painel.js"></script>
+<script src="js/doca.js"></script>
+<script src="js/dentro.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

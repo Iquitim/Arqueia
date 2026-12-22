@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Guia da Arqueia</title>
+<style>
+@page { size: A4; margin: 17mm 17mm 16mm; }
+@page capa { margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #24003C; font: 10.6pt/1.5 "Segoe UI", sans-serif; }
+.capa { page: capa; height: 297mm; padding: 34mm 22mm; background: linear-gradient(160deg, #FAF7FE 45%, #E3D2FF); display: flex; flex-direction: column; break-after: page; }
+.capa img { width: 96mm; }
+.capa h1 { margin: 42mm 0 4mm; font-size: 40pt; line-height: 1.1; border: 0; padding: 0; }
+.capa p { font-size: 15pt; max-width: 130mm; margin: 0; }
+.capa small { margin-top: auto; font-size: 10.5pt; }
+h1 { break-before: page; margin: 0 0 4mm; font-size: 22pt; line-height: 1.2; }
+.capa h1, .indice h1 { break-before: auto; }
+h2 { margin: 6mm 0 1.5mm; font-size: 13.5pt; break-after: avoid; }
+p, ul, ol { margin: 0 0 3mm; }
+li { margin-bottom: 1mm; }
+figure { margin: 4mm 0; break-inside: avoid; }
+figure img { width: 100%; border: .3mm solid #D9CDE8; border-radius: 2mm; display: block; }
+figcaption { padding-top: 1.4mm; color: #5E5070; font-size: 9.2pt; }
+figure.menor { width: 66%; margin-left: auto; margin-right: auto; }
+.dois { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+.dois figure { margin: 2mm 0; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.8pt; }
+th, td { padding: 1.7mm 2mm; border-bottom: .25mm solid #DCD2EA; text-align: left; vertical-align: top; }
+tr { break-inside: avoid; }
+td:first-child { font-weight: 600; width: 30%; }
+.nota { padding: 3mm 4mm; border-radius: 2mm; background: #F1E8FE; break-inside: avoid; }
+code, kbd { font: 9pt Consolas, monospace; background: #F3EFF9; padding: .2mm 1.2mm; border-radius: 1mm; }
+.indice ol { columns: 1; font-size: 12.5pt; line-height: 2; padding-left: 7mm; }
+.indice a { color: inherit; text-decoration: none; }
+</style></head><body>
+<section class="capa"><img src="../../src/arqueia/web/img/Arqueia-logo-horizontal.svg" alt="Arqueia"><h1>Guia da Arqueia</h1><p>Crie modelos de inteligência artificial montando blocos, e veja cada conta que eles fazem.</p><small>Versão 0.2.0 · dezembro de 2026</small></section>
+
+<section class="indice"><h1>Neste guia</h1><ol>
+<li><a href="#instalar">Instalar e abrir</a></li><li><a href="#dez">Seus primeiros dez minutos</a></li><li><a href="#tela">A tela</a></li><li><a href="#salvar">Salvar e abrir</a></li><li><a href="#meus">Ensinar um modelo com os seus dados</a></li><li><a href="#ver">Ver como cada modelo pensa</a></li><li><a href="#transformer">O Transformer por dentro</a></li><li><a href="#criar">Criar textos, desenhos, sons e vídeos</a></li><li><a href="#decidir">Calcular, escolher e decidir</a></li><li><a href="#agente">Conversar com um agente</a></li><li><a href="#levar">Versões, exportação e privacidade</a></li><li><a href="#problemas">Se algo der errado</a></li></ol>
+<p class="nota">Tudo roda no seu computador, sem conta e sem placa de vídeo. A internet só é usada se você ligar uma ferramenta ou um agente de fora.</p></section>
+
+<h1 id="instalar">Instalar e abrir</h1>
+<p>A Arqueia funciona no Windows 10 (versão 1809 ou mais nova) e no Windows 11, de 64 bits. Escolha um dos dois formatos:</p>
+<table><tr><th>Formato</th><th>Quando usar</th></tr>
+<tr><td>Instalador<br><code>Arqueia-0.2.0-instalador.exe</code></td><td>Para o seu computador. Instala só para o seu usuário, sem pedir senha de administrador, cria atalhos e faz os arquivos <code>.arqueia</code> abrirem com dois cliques. Os projetos ficam em <code>%LOCALAPPDATA%\Arqueia</code>.</td></tr>
+<tr><td>Portátil<br><code>Arqueia-0.2.0-portatil.zip</code></td><td>Para levar em um pendrive ou usar sem instalar. Extraia o zip inteiro e abra <code>Arqueia.exe</code>. Tudo fica na pasta <code>dados</code>, ao lado do programa.</td></tr></table>
+<h2>O aviso azul do Windows</h2>
+<p>Esta versão ainda não tem assinatura digital. Por isso, o Windows pode mostrar “O Windows protegeu o computador”. Se o arquivo veio de quem você confia, clique em <b>Mais informações</b> e em <b>Executar assim mesmo</b>.</p>
+<p>Para confirmar que o arquivo não foi alterado, abra o PowerShell na pasta dele e compare o resultado do comando abaixo com o que está em <code>SHA256.txt</code>:</p>
+<p><code>Get-FileHash .\Arqueia-0.2.0-instalador.exe</code></p>
+<h2>Desinstalar</h2>
+<p>Use Configurações, Aplicativos, Arqueia, Desinstalar. Os projetos continuam guardados. Se não quiser mais nada, apague também a pasta <code>%LOCALAPPDATA%\Arqueia</code>.</p>
+
+<h1 id="dez">Seus primeiros dez minutos</h1>
+<p>Na primeira vez, a Arqueia abre o exemplo <b>Central de entregas</b>, já treinado. Todos os dados dos exemplos são inventados.</p>
+<ol><li>Clique em <b>Executar</b>, no alto à direita. Os dados percorrem o fluxo, e cada bloco mostra o que calculou.</li>
+<li>Olhe o painel <b>Resultados</b>: quais pedidos devem atrasar, quais entregar primeiro, a rota e os avisos escritos.</li>
+<li>Clique em <b>Risco de atraso</b> e depois em <b>Explorar</b>. Mude a distância e veja a resposta mudar na hora.</li>
+<li>Volte e dê dois cliques no mesmo bloco. Ele se abre e mostra as peças de dentro.</li>
+<li>Clique em <b>Assistente</b>, em <b>Conversar</b>, e pergunte: “Quais pedidos vão atrasar?”.</li></ol>
+<figure class="menor"><img src="img/central.png" alt="Central de entregas"><figcaption>Dados em verde, modelos em azul, decisões e agente em rosa. O fluxo vai da esquerda para a direita.</figcaption></figure>
+<p>Em <b>Projetos</b> há mais dez exemplos. Cada um abre como um projeto novo, então pode mexer sem medo.</p>
+<figure class="menor"><img src="img/exemplos.png" alt="Lista de exemplos"></figure>
+
+<h1 id="tela">A tela</h1>
+<table><tr><td>Blocos</td><td>O que dá para acrescentar. Arraste para o canvas ou clique, e o bloco novo já se liga ao que faz sentido.</td></tr>
+<tr><td>Canvas</td><td>Onde o fluxo é montado. Arraste o fundo para andar e use a roda do mouse para aproximar. Para ligar dois blocos, puxe da bolinha da direita de um até o outro.</td></tr>
+<tr><td>Detalhes</td><td>Ajustes e explicação do bloco escolhido. Sem nada escolhido, sugere o próximo passo.</td></tr>
+<tr><td>Resultados</td><td>O resultado do fluxo, a conversa com o agente, o treino e as versões.</td></tr></table>
+<h2>Arrume do seu jeito</h2>
+<ul><li><b>Trocar de lugar:</b> arraste o painel pelo topo e solte à esquerda, à direita ou embaixo.</li><li><b>Mudar o tamanho:</b> arraste a borda.</li><li><b>Recolher:</b> clique na seta do painel, ou dê dois cliques no topo dele.</li><li><b>Esconder tudo:</b> <kbd>F11</kbd> deixa só o canvas, e outra vez traz os painéis de volta.</li></ul>
+<p>A arrumação fica guardada, e o botão Painéis, no alto, volta ao padrão. Enquanto você não mexe neles, os painéis se ajustam sozinhos à janela.</p>
+<h2>Letras pequenas ou grandes demais</h2>
+<p><kbd>Ctrl</kbd> + <kbd>+</kbd> aumenta a interface inteira, <kbd>Ctrl</kbd> + <kbd>−</kbd> diminui, e <kbd>Ctrl</kbd> + <kbd>0</kbd> volta ao normal. Em janelas estreitas, Blocos e Detalhes viram faixas: clique nelas para abrir.</p>
+<h2 style="break-before:page;margin-top:0">Uma cápsula é um modelo inteiro</h2>
+<figure class="menor"><img src="img/capsula.png" alt="Cápsula aberta"><figcaption>Aberta no lugar, a cápsula mostra as peças. Solte outra peça em cima de um fio para pô-la no meio.</figcaption></figure>
+<h2>Atalhos</h2>
+<table><tr><td>Salvar e Salvar como</td><td><kbd>Ctrl</kbd> + <kbd>S</kbd> e <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></td></tr><tr><td>Projetos e Abrir arquivo</td><td><kbd>Ctrl</kbd> + <kbd>O</kbd> e <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd></td></tr><tr><td>Executar</td><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td></tr><tr><td>Buscar bloco ou ação</td><td><kbd>Ctrl</kbd> + <kbd>K</kbd></td></tr><tr><td>Desfazer e refazer</td><td><kbd>Ctrl</kbd> + <kbd>Z</kbd> e <kbd>Ctrl</kbd> + <kbd>Y</kbd></td></tr><tr><td>Remover</td><td><kbd>Delete</kbd></td></tr><tr><td>Manual</td><td><kbd>F1</kbd></td></tr></table>
+
+<h1 id="salvar">Salvar e abrir</h1>
+<p>A Arqueia guarda cada mudança sozinha, então nada se perde se você fechar o programa. <b>Salvar</b> faz outra coisa: grava o projeto inteiro em um arquivo <code>.arqueia</code>, na pasta que você escolher. É a sua cópia, para guardar, levar ou enviar.</p>
+<figure class="menor"><img src="img/salvar.png" alt="Botão Salvar e o seu menu"><figcaption>O texto ao lado do botão diz onde o trabalho está e avisa quando falta salvar no arquivo.</figcaption></figure>
+<table><tr><td>Salvar</td><td>Na primeira vez, pergunta onde. Depois, atualiza o mesmo arquivo.</td></tr>
+<tr><td>Salvar como</td><td>Grava em outro arquivo e passa a usar esse. Fica na seta ao lado de Salvar.</td></tr>
+<tr><td>Abrir arquivo</td><td>Na mesma seta ou em Projetos. Também dá para soltar o arquivo no canvas.</td></tr>
+<tr><td>Dois cliques no arquivo</td><td>Na versão instalada, o Windows abre direto na Arqueia, mesmo que ela já esteja aberta. A portátil não muda nada no Windows: solte o arquivo em cima de <code>Arqueia.exe</code>.</td></tr></table>
+<p>O arquivo leva o canvas, os dados, os modelos e todas as versões. <b>Quem o recebe vê tudo isso</b>, então confira antes de enviar.</p>
+<h2>O que a Arqueia faz para você não perder nada</h2>
+<ul><li>Se o arquivo não estiver em dia ao fechar, ela pergunta se quer salvar.</li><li>Se o arquivo mudou por fora, por exemplo em outro computador, ela avisa antes de substituir.</li><li>Se faltar espaço ou a pasta sumir, o arquivo antigo continua inteiro, e o projeto continua guardado na Arqueia.</li></ul>
+
+<h1 id="meus">Ensinar um modelo com os seus dados</h1>
+<ol><li>Em <b>Projetos</b>, clique em <b>Novo</b>.</li><li>Solte uma planilha no canvas. Ela precisa ter títulos na primeira linha e um caso por linha.</li><li>Clique em <b>Modelo de tabela</b>. Ele aparece já ligado e aprende na hora.</li><li>Em Detalhes, escolha <b>O que prever</b>: a coluna que o modelo deve responder.</li><li>Leia o resultado. Se estiver bom, clique em <b>Salvar versão</b>.</li></ol>
+<p class="nota"><b>Cuidado com colunas que entregam a resposta.</b> Um modelo que prevê atraso não pode olhar a hora da chegada. Se o acerto for quase total, desconfie.</p>
+<h2>Como ler o resultado</h2>
+<p>A Arqueia compara todo modelo com o <b>básico</b>, a resposta mais simples possível, como dizer sempre o valor mais comum.</p>
+<table><tr><td>Ainda não supera o básico</td><td>O modelo não ajuda. Mude as colunas ou o método, ou traga mais dados.</td></tr><tr><td>Supera por pouco</td><td>Ajuda, mas confie com cuidado.</td></tr><tr><td>Supera bem</td><td>Aprendeu algo útil nestes dados.</td></tr><tr><td>Está decorando</td><td>Vai muito melhor no que estudou do que no que é novo.</td></tr></table>
+<h2>Qual dado usar</h2>
+<table><tr><td>Tabela</td><td>CSV ou Excel, um caso por linha. Para prever um tipo (atrasou ou não) ou um número (preço).</td></tr><tr><td>Série</td><td>CSV ou Excel, um valor por período. Para prever os próximos.</td></tr><tr><td>Textos</td><td>Arquivos .txt ou .md sobre um assunto só. O mínimo são 500 letras, e bons resultados pedem centenas de milhares.</td></tr><tr><td>Imagens, sons e vídeos</td><td>PNG, JPG, WAV ou GIF, soltos ou em zip. O nome da pasta vira o tipo.</td></tr></table>
+<p>Não sabe que método usar? Clique em <b>Testar todos os métodos</b>, nos detalhes do modelo. Todos fazem a mesma prova, e a Arqueia avisa quando a diferença pode ser só acaso.</p>
+
+<h1 id="ver">Ver como cada modelo pensa</h1>
+<p><b>Explorar</b> abre um modelo já treinado. Em <b>Ver</b>, cada método tem o seu próprio desenho. Em <b>Conta</b>, a fórmula aparece preenchida com os números do caso. A lista “O que pesou neste caso” mostra o que o modelo usou, e não prova o que causa o resultado no mundo real.</p>
+<figure class="menor"><img src="img/arvore.png" alt="Árvore de decisão"><figcaption>Árvore: siga as perguntas do topo até a ponta. O caminho roxo é o do seu caso. Clique em uma pergunta para abrir ou fechar o que vem depois.</figcaption></figure>
+<figure class="menor"><img src="img/regressao.png" alt="Regressão logística"><figcaption>Regressão: cada coluna empurra a soma para um lado, e a curva em S transforma a soma em chance.</figcaption></figure>
+<div class="dois"><figure><img src="img/rede.png" alt="Rede neural"><figcaption>Rede neural: neurônios e pesos. Clique em um neurônio para ver a conta dele.</figcaption></figure><figure><img src="img/vizinhos.png" alt="Vizinhos"><figcaption>Vizinhos: os casos mais parecidos ficam perto e votam.</figcaption></figure></div>
+<div class="dois"><figure><img src="img/regressao-conta.png" alt="Conta da regressão"><figcaption>Conta: cada parcela, a soma e a fórmula, com os símbolos explicados.</figcaption></figure><figure><img src="img/mapa.png" alt="Mapa de respostas"><figcaption>Mapa: a resposta para muitos casos de uma vez. Clique para mudar o seu.</figcaption></figure></div>
+<figure class="menor"><img src="img/previsao.png" alt="Previsão"><figcaption>Previsão: o passado, os próximos períodos com a faixa provável e quanto cada dia influencia.</figcaption></figure>
+
+<h1 id="transformer">O Transformer por dentro</h1>
+<p>É a arquitetura por trás dos modelos de linguagem atuais. Aqui você treina um pequeno e o abre. Comece pelo exemplo <b>Por dentro do Transformer</b> e clique em <b>Visita guiada</b>.</p>
+<figure><img src="img/transformer.png" alt="Transformer"><figcaption>À esquerda, o diagrama clássico, montado com as peças do seu modelo. No centro, o que a peça escolhida faz. À direita, o próximo pedaço.</figcaption></figure>
+<table><tr><td>Pedaços (Inputs)</td><td>A frase é cortada, e cada pedaço ganha um número.</td></tr><tr><td>Significado (Embedding)</td><td>O número vira uma lista de números que o modelo ajusta enquanto aprende.</td></tr><tr><td>Atenção (Multi-Head Attention)</td><td>Cada pedaço olha para os anteriores e traz deles o que ajuda.</td></tr><tr><td>Rede densa (Feed Forward)</td><td>Cada pedaço processa sozinho o que reuniu.</td></tr><tr><td>Atalho e equilíbrio (Add e Norm)</td><td>Guardam a informação original e mantêm os números em um tamanho estável.</td></tr><tr><td>Próximo pedaço (Linear e Softmax)</td><td>Dá uma chance para cada pedaço conhecido. O modelo escolhe um e recomeça.</td></tr></table>
+<figure><img src="img/transformer-conta.png" alt="Conta da atenção"><figcaption>Em Conta, a nota de cada par de pedaços é calculada com os números reais. Clique em outra célula para refazer com outro par.</figcaption></figure>
+<h2>Experimente</h2>
+<ul><li>Clique em um pedaço da frase para ver para onde <b>ele</b> olha.</li><li>Desligue uma peça na chave ao lado dela. O palpite mudou? Então ela fazia falta nessa frase.</li><li>Ao lado de cada peça aparece o que o modelo diria se parasse ali. Suba o diagrama e veja a resposta se formar.</li><li>Mude a <b>Ousadia</b> e veja as chances se espalharem.</li></ul>
+
+<h1 id="criar">Criar textos, desenhos, sons e vídeos</h1>
+<p>Ligue os dados a um <b>Modelo de texto</b> e clique em <b>Treinar</b>. Antes de começar, a Arqueia mostra o tempo previsto no seu computador. Dá para acompanhar o que ele escreve a cada etapa, pausar, fechar o programa e continuar depois.</p>
+<figure><img src="img/criar.png" alt="Desenhos criados"><figcaption>O mesmo Transformer que escreve textos pinta um quadradinho por vez.</figcaption></figure>
+<h2>O que esperar</h2>
+<ul><li>Os modelos criados aqui são pequenos. Eles imitam bem um assunto, e não conversam sobre tudo como os grandes.</li><li>De vez em quando sai um desenho torto ou vazio. É um erro do modelo, e criar outro costuma resolver.</li><li>Desenhos têm poucos quadradinhos, sons duram pouco e vídeos têm oito quadros. É o que um computador comum aprende em minutos.</li><li><b>Ousadia</b> baixa repete o mais provável. Alta, varia mais e erra mais.</li></ul>
+
+<h1 id="decidir">Calcular, escolher e decidir</h1>
+<p>Prever é metade do caminho. Estes blocos dizem o que fazer. Eles funcionam com qualquer tabela, de vendas, turmas, estoque, saúde ou finanças, com ou sem modelo, e a saída de um pode entrar no outro.</p>
+<h2>Usar modelos</h2>
+<table><tr><td>Prever casos</td><td>Aplica um modelo a uma tabela nova, linha por linha.</td></tr><tr><td>Escrever textos</td><td>Um texto por linha, com um modelo de texto seu.</td></tr><tr><td>Comparar modelos</td><td>Quem errou menos na mesma prova, e se a diferença pode ser acaso.</td></tr></table>
+<h2>Trabalhar a tabela</h2>
+<table><tr><td>Filtrar e ordenar</td><td>Só as linhas que interessam, na ordem que você quiser.</td></tr><tr><td>Calcular coluna</td><td>Uma conta em cada linha, como <code>{preço} * {quantidade}</code>. Clique no nome da coluna para pô-la na conta.</td></tr><tr><td>Resumir por grupo</td><td>Quantos são, soma, média, maior ou menor de cada grupo.</td></tr></table>
+<h2>Decidir</h2>
+<table><tr><td>Decidir por regras</td><td>Se isto, faça aquilo. A primeira regra que valer decide.</td></tr><tr><td>Escolher com limite</td><td>A combinação que rende mais dentro de um orçamento, tempo ou espaço. Ou a que gasta menos para atingir uma meta.</td></tr><tr><td>Formar pares</td><td>Quem fica com quem, ou com o quê, para a soma das notas ser a melhor.</td></tr><tr><td>Dividir por igual</td><td>Partes de tamanho parecido: tarefas entre pessoas, alunos entre turmas.</td></tr><tr><td>Calcular quantos</td><td>Quantas pessoas, caixas ou leitos são precisos, a partir de uma previsão ou de uma coluna.</td></tr><tr><td>Montar rota</td><td>A ordem de visita que encurta o caminho.</td></tr></table>
+<figure><img src="img/decidir.png" alt="Exemplo Clientes que podem sair"><figcaption>No exemplo Clientes que podem sair, o modelo dá a chance, uma conta mostra quanto está em jogo, e as regras dizem o que fazer com cada cliente.</figcaption></figure>
+<p>Escolher, formar pares, dividir e montar rota dizem se a resposta é comprovadamente a melhor ou apenas a melhor encontrada no tempo. Cada tabela pode ser baixada em CSV. O exemplo <b>Comprar e combinar</b> usa cinco destes blocos sem nenhum modelo treinado.</p>
+
+<h1 id="agente">Conversar com um agente</h1>
+<p>O agente lê o seu pedido e decide o que usar. Ele só alcança os blocos ligados a ele, e mostra a fonte de cada resposta.</p>
+<figure><img src="img/agente.png" alt="Conversa com o agente"></figure>
+<table><tr><td>Quem conduz: Regras</td><td>Funciona sem instalar nada e entende pedidos diretos.</td></tr><tr><td>Quem conduz: Modelo aberto</td><td>Usa um modelo do Ollama, que você instala à parte. Entende pedidos mais livres, e pode errar.</td></tr><tr><td>Memória</td><td>Guarda o que você pede para lembrar. Fica visível e pode ser apagada.</td></tr><tr><td>Conhecimento</td><td>Fatos ligados entre si, como “Bruno dirige a van azul”.</td></tr><tr><td>Ferramenta externa</td><td>Um programa ou serviço ligado pelo padrão MCP.</td></tr><tr><td>Outro agente</td><td>Um agente de fora, ligado pelo padrão A2A.</td></tr></table>
+<p class="nota">Nada de fora é aberto sem a sua permissão. Antes, você vê o comando ou o endereço e o que será enviado. Uma ferramenta externa é um programa como outro qualquer: só permita as que você conhece.</p>
+
+<h1 id="levar">Versões, exportação e privacidade</h1>
+<h2>Versões</h2><p>Cada treino ou salvamento vira uma versão. O fluxo e o agente usam só a que você escolher na aba <b>Versões</b>, então dá para testar à vontade.</p>
+<h2>Usar o modelo fora da Arqueia</h2><p>Em <b>Versões</b>, <b>Baixar</b> gera um zip com o modelo e um programa em Python que o usa sem a Arqueia. Só é preciso ter Python e NumPy.</p>
+<h2>Levar um projeto para outro computador</h2><p>Use <b>Salvar</b>, copie o arquivo <code>.arqueia</code> e abra-o no outro computador. Veja “Salvar e abrir”.</p>
+<h2>O que sai do computador</h2><p>Nada, a não ser que você ligue uma ferramenta ou um agente de fora e permita. A Arqueia não coleta estatísticas de uso.</p>
+
+<h1 id="problemas">Se algo der errado</h1>
+<table><tr><td>Aviso “O Windows protegeu o computador”</td><td>É a falta de assinatura digital. Veja “Instalar e abrir”.</td></tr>
+<tr><td>Pede o WebView2</td><td>É o componente da Microsoft que desenha a janela. O Windows 11 já traz. No Windows 10, instale o “WebView2 Runtime” pelo site da Microsoft.</td></tr>
+<tr><td>O portátil não grava</td><td>Extraia o zip antes de abrir, em uma pasta sua. Dentro do zip, ou em Arquivos de Programas, não funciona.</td></tr>
+<tr><td>O modelo não aprende</td><td>Leia o aviso em Detalhes. Em geral faltam dados, ou as colunas não têm relação com a resposta.</td></tr>
+<tr><td>O treino vai demorar demais</td><td>Diminua o tamanho ou os passos, em Detalhes. O tempo previsto é refeito na hora.</td></tr>
+<tr><td>O treino parou</td><td>Clique em <b>Continuar</b>. Ele volta do último ponto guardado.</td></tr>
+<tr><td>Clicar de novo no ícone não abre outra janela</td><td>É de propósito: duas janelas mexeriam nos mesmos projetos. A que já estava aberta vem para a frente.</td></tr>
+<tr><td>Dois cliques no <code>.arqueia</code> não abrem</td><td>Só a versão instalada liga a extensão ao programa. Se outro programa abriu, clique no arquivo com o botão direito, em <b>Abrir com</b>, e escolha a Arqueia.</td></tr>
+<tr><td>Tudo aparece pequeno ou cortado</td><td>Use <kbd>Ctrl</kbd> + <kbd>+</kbd> ou <kbd>Ctrl</kbd> + <kbd>−</kbd>. O botão Painéis volta ao arranjo que se ajusta à janela.</td></tr>
+<tr><td>Outro erro</td><td>O registro fica em <code>registros\arqueia.log</code>, na pasta de dados. Ele não contém os seus dados, mas pode ter nomes de arquivos.</td></tr></table>
+</body></html>

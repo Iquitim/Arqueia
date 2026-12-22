@@ -1,0 +1,27 @@
+name: CI
+
+# Estilo e testes do motor a cada push e pull request. Mudança só de documentação não roda.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "specs/**", "**/*.md"]
+  pull_request:
+    paths-ignore: ["docs/**", "specs/**", "**/*.md"]
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Estilo
+        run: uv run ruff check .
+      - name: Testes do motor
+        run: uv run pytest -n auto

@@ -1,0 +1,244 @@
+"""Catálogo único de blocos: o que recebem, o que entregam, ajustes e explicação.
+
+A interface lê este catálogo. Nenhum bloco é descrito em outro lugar.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Campo:
+    k: str
+    nome: str
+    tipo: str  # faixa, liga, escolha, coluna, colunas, texto, linha, numero, condicoes, regras, ollama
+    ajuda: str = ""
+    min: float = 0
+    max: float = 0
+    passo: float = 1
+    un: str = ""
+    opcoes: tuple[tuple[str, str], ...] = ()
+    vazio: str = ""  # como a tela chama "nenhuma coluna escolhida"
+    extra: bool = False  # aparece em "Mais ajustes"
+
+
+@dataclass(frozen=True)
+class Bloco:
+    tipo: str
+    nome: str
+    cat: str  # entrada, representacao, processamento, saida
+    icone: str
+    entra: tuple[str, ...]
+    sai: str | None
+    como: str
+    grupo: str
+    tecnico: str = ""
+    em: str | None = None
+    familia: str | None = None
+    varias: bool = False
+    aceita: tuple[str, ...] = ()
+    params: dict[str, Any] = field(default_factory=dict)
+    campos: tuple[Campo, ...] = ()
+
+
+@dataclass(frozen=True)
+class Familia:
+    id: str
+    nome: str
+    capsula: str
+    fontes: tuple[str, ...]
+    primeira: str
+    ultima: str
+    receita: tuple[str, ...]
+
+
+def faixa(k: str, nome: str, a: float, b: float, passo: float, ajuda: str, un: str = "", extra: bool = False) -> Campo:
+    return Campo(k, nome, "faixa", ajuda, a, b, passo, un, extra=extra)
+
+
+def liga(k: str, nome: str, ajuda: str, extra: bool = False) -> Campo:
+    return Campo(k, nome, "liga", ajuda, extra=extra)
+
+
+def escolha(k: str, nome: str, opcoes: list[tuple[str, str]], ajuda: str, extra: bool = False) -> Campo:
+    return Campo(k, nome, "escolha", ajuda, opcoes=tuple(opcoes), extra=extra)
+
+
+def coluna(k: str, nome: str, ajuda: str, vazio: str = "Escolher sozinho") -> Campo:
+    return Campo(k, nome, "coluna", ajuda, vazio=vazio)
+
+
+ATALHO = liga("atalho", "Atalho", "Soma o que entrou ao que saiu. Sem ele, a informação original se perde pelo caminho.", True)
+NORMA = escolha("norma", "Equilíbrio", [("antes", "Antes"), ("depois", "Depois"), ("sem", "Sem")], "Põe os números em uma faixa estável. Antes da peça é o mais usado hoje, e depois é o do artigo original.", True)
+
+FONTES, MODELOS, USAR, TABELAS, DECIDIR, AGENTE = "Dados", "Modelos", "Usar modelos", "Trabalhar a tabela", "Decidir", "Agente"
+P_TEXTO, P_TABELA, P_SERIE, P_AGENTE = "Peças de texto", "Peças de tabela", "Peças de série", "Peças do agente"
+_B: list[Bloco] = []
+
+
+def _b(tipo: str, nome: str, cat: str, icone: str, entra: str, sai: str | None, grupo: str, como: str, **x: Any) -> None:
+    _B.append(Bloco(tipo, nome, cat, icone, tuple(entra.split()), sai, como, grupo, **x))
+
+
+# ---------------------------------------------------------------- fontes
+_b("textos", "Textos", "entrada", "texto", "", "texto", FONTES, "Os textos com que um modelo de linguagem aprende. Quanto mais parecidos com o que você quer que ele escreva, melhor.", params={"arquivo": None, "separador": ""},
+   campos=(Campo("separador", "Onde começa a resposta", "linha", "Opcional. Se cada linha tem uma pergunta e uma resposta, escreva aqui o que as separa, como “Mensagem:”. O modelo passa também por uma prova prática."),))
+_b("tabela", "Tabela", "entrada", "tabela", "", "tabela", FONTES, "Uma planilha, com um caso por linha. Serve para ensinar um modelo ou para ser decidida por ele.", params={"arquivo": None})
+_b("serie", "Série", "entrada", "serie", "", "serie", FONTES, "Um valor por período, em ordem: vendas por dia, consumo por mês.", params={"arquivo": None, "valor": None, "data": None},
+   campos=(coluna("valor", "Coluna com o valor", "O número que você quer prever."), coluna("data", "Coluna com a data", "Usada para pôr em ordem e dar nome aos períodos.", "Sem data")))
+_b("midia", "Imagens, sons e vídeos", "entrada", "imagem", "", "texto", FONTES, "Arquivos pequenos que viram uma sequência de pedaços. O mesmo Transformer que escreve textos aprende a continuar essa sequência.", params={"arquivo": None})
+
+# ---------------------------------------------------------------- cápsulas
+_b("cap_texto", "Modelo de texto", "processamento", "atencao", "texto", "modelo", MODELOS, "Um modelo de linguagem pequeno, criado do zero. Aprende a continuar textos, imagens ou sons.", tecnico="SLM", familia="texto",
+   params={"passos": 400, "lote": 16, "taxa": 5, "semente": 1},
+   campos=(faixa("passos", "Passos de treino", 50, 5000, 50, "Cada passo é uma rodada de estudo. O melhor ponto fica guardado, então passar da conta custa só tempo."),
+           faixa("lote", "Trechos por passo", 4, 64, 4, "Quantos trechos ele lê antes de cada correção. Mais trechos, passo mais firme e mais lento.", extra=True),
+           faixa("taxa", "Tamanho da correção", 1, 20, 1, "Quanto os pesos mudam a cada passo. Grande demais, o treino dispara.", " ‰", True),
+           faixa("semente", "Sorteio inicial", 1, 50, 1, "Muda os pesos de partida. Serve para ver se o resultado depende da sorte.", extra=True)))
+_b("cap_tabela", "Modelo de tabela", "processamento", "arvore", "tabela", "modelo", MODELOS, "Aprende com uma tabela a responder uma coluna: um tipo, como sim ou não, ou um número.", familia="tabela",
+   params={"alvo": None, "tarefa": "auto"},
+   campos=(coluna("alvo", "O que prever", "A coluna que o modelo vai aprender a responder.", "Última coluna"),
+           escolha("tarefa", "Tipo de resposta", [("auto", "Automático"), ("classificar", "Um tipo"), ("estimar", "Um número")], "No automático, uma coluna com poucos valores diferentes vira tipo.", True)))
+_b("cap_serie", "Previsão", "processamento", "serie", "serie", "modelo", MODELOS, "Aprende com o passado de uma série para prever os próximos períodos.", familia="serie",
+   params={"horizonte": 7}, campos=(faixa("horizonte", "Períodos à frente", 1, 30, 1, "Quanto mais longe, maior a incerteza."),))
+
+# ---------------------------------------------------------------- usar modelos, trabalhar a tabela e decidir
+_b("aplicar", "Prever casos", "saida", "lista", "tabela modelo", "tabela", USAR, "Passa cada linha da tabela pelo modelo e acrescenta a previsão como coluna nova.", varias=True, aceita=("tabela",),
+   params={"foco": ""}, campos=(Campo("foco", "Resposta de interesse", "linha", "Para respostas por tipo: de qual delas mostrar a chance. Em branco, a menos comum."),))
+_b("filtrar", "Filtrar e ordenar", "saida", "filtro", "tabela", "tabela", TABELAS, "Fica só com as linhas que interessam, na ordem que você quiser.",
+   params={"condicoes": [], "juntar": "todas", "ordenar": None, "ordem": "maior", "quantos": 0},
+   campos=(Campo("condicoes", "Ficar com as linhas em que", "condicoes"), escolha("juntar", "Com mais de uma condição", [("todas", "Todas valem"), ("alguma", "Basta uma")], ""),
+           coluna("ordenar", "Ordenar por", "", "Manter a ordem"), escolha("ordem", "Primeiro", [("maior", "O maior"), ("menor", "O menor")], "Em textos, do Z ao A ou do A ao Z."),
+           Campo("quantos", "Ficar com os primeiros", "numero", "Zero fica com todos.")))
+_b("calcular", "Calcular coluna", "saida", "conta", "tabela", "tabela", TABELAS, "Cria uma coluna com uma conta feita em cada linha.",
+   params={"nome": "resultado", "formula": ""},
+   campos=(Campo("nome", "Nome da coluna nova", "linha"), Campo("formula", "Conta", "texto", "Colunas entre chaves, como {preço} * {quantidade}. Aceita + - * / ^ ( ) e as funções min(a; b), max(a; b), raiz, abs, arredondar e log.")))
+_b("resumir", "Resumir por grupo", "saida", "comparar", "tabela", "tabela", TABELAS, "Junta as linhas parecidas e faz uma conta em cada grupo: quantas são, soma, média, maior ou menor.",
+   params={"grupo": None, "conta": "contar", "coluna": None},
+   campos=(coluna("grupo", "Um grupo para cada", "A coluna que separa os grupos.", "Tudo junto"), escolha("conta", "Conta", [("contar", "Contar"), ("somar", "Soma"), ("media", "Média"), ("maior", "Maior"), ("menor", "Menor")], ""), coluna("coluna", "Coluna da conta", "", "Escolha uma coluna")))
+_b("regras", "Decidir por regras", "saida", "caminhos", "tabela", "tabela", DECIDIR, "Dá uma resposta a cada linha: se isto, faça aquilo. A primeira regra que valer decide.", tecnico="tabela de decisão",
+   params={"regras": [], "senao": "nada a fazer", "nome": "decisão"},
+   campos=(Campo("regras", "Regras, de cima para baixo", "regras"), Campo("senao", "Se nenhuma valer", "linha"), Campo("nome", "Nome da coluna nova", "linha")))
+_b("escolher", "Escolher com limite", "saida", "plano", "tabela", "tabela", DECIDIR, "Acha a melhor combinação de linhas: a que rende mais sem passar de um limite, ou a que gasta menos para atingir uma meta.", tecnico="problema da mochila",
+   params={"objetivo": "max", "valor": None, "custo": None, "limite": 100, "minimo": None, "maximo": 0, "grupo": None, "por_grupo": 1},
+   campos=(escolha("objetivo", "O que você quer", [("max", "Render mais"), ("min", "Gastar menos")], "Render mais respeita um limite, como orçamento, tempo ou espaço. Gastar menos atinge uma meta, como quantidade ou cobertura."),
+           coluna("custo", "Quanto cada um ocupa", "Dinheiro, tempo, peso, vagas ou espaço.", "Cada um ocupa 1"), Campo("limite", "Limite total", "numero", "Quanto cabe ao todo, na mesma medida."),
+           coluna("valor", "O que vale a pena", "Retorno, nota, chance ou quantidade de cada um.", "Cada um vale 1"), Campo("minimo", "Meta", "numero", "Quanto a soma do que vale a pena precisa alcançar."),
+           Campo("maximo", "No máximo quantos", "numero", "Zero não limita a quantidade.", extra=True), coluna("grupo", "Limitar por grupo", "Por exemplo, no máximo 2 por região ou por fornecedor.", "Sem limite por grupo"),
+           Campo("por_grupo", "Quantos por grupo", "numero", "O máximo em cada grupo.")))
+_b("pares", "Formar pares", "saida", "pares", "tabela", "tabela", DECIDIR, "Decide quem fica com quem, ou com o quê, para a soma ser a melhor. Cada linha da tabela é uma combinação possível, com a sua nota.", tecnico="problema de atribuição",
+   params={"a": None, "b": None, "valor": None, "objetivo": "max", "por_a": 1, "por_b": 1},
+   campos=(coluna("a", "De um lado", "Por exemplo, pessoas, máquinas ou salas.", "Escolha uma coluna"), coluna("b", "Do outro lado", "Por exemplo, projetos, pedidos ou turmas.", "Escolha uma coluna"),
+           coluna("valor", "Nota de cada par", "Preferência, ganho, custo ou distância.", "Todas iguais"), escolha("objetivo", "A soma deve ser", [("max", "A maior"), ("min", "A menor")], "Maior para ganho ou preferência. Menor para custo ou distância."),
+           faixa("por_a", "Pares para cada um do primeiro lado", 1, 20, 1, "Quantos cada um pode receber.", extra=True), faixa("por_b", "Pares para cada um do outro lado", 1, 20, 1, "Quantos cada um pode receber.", extra=True)))
+_b("distribuir", "Dividir por igual", "saida", "distribuir", "tabela", "tabela", DECIDIR, "Divide as linhas em partes de tamanho parecido: tarefas entre pessoas, pedidos entre máquinas, alunos entre turmas.", tecnico="balanceamento de carga",
+   params={"tempo": None, "pessoas": 3, "quem": "Pessoa"}, campos=(coluna("tempo", "Tamanho de cada item", "Horas, peso, valor ou quantidade.", "Todos iguais"), faixa("pessoas", "Em quantas partes", 1, 20, 1, ""), Campo("quem", "Como chamar cada parte", "linha", "Pessoa, turma, caixa, máquina.")))
+_b("dimensionar", "Calcular quantos", "saida", "quantos", "modelo tabela", "tabela", DECIDIR, "Transforma demanda em quantidade: pessoas, máquinas, caixas, leitos ou o que for. A demanda vem de uma previsão ou de uma coluna.", tecnico="dimensionamento", aceita=("serie",),
+   params={"recurso": "pessoas", "cada": 40, "coluna": None, "folga": True},
+   campos=(Campo("recurso", "O que você quer contar", "linha", "Pessoas, máquinas, caixas, leitos."), Campo("cada", "Quanto cada um atende", "numero", "Quanto da demanda cabe em um."), coluna("coluna", "Demanda", "A coluna com a demanda de cada linha.", "Escolha uma coluna"),
+           liga("folga", "Com folga", "Usa a parte de cima da faixa provável, para cobrir os períodos em que a previsão erra para baixo.")))
+_b("rota", "Montar rota", "saida", "rota", "tabela", "tabela", DECIDIR, "Acha uma ordem curta para passar por todos os pontos e voltar ao início: visitas, coletas, inspeções ou entregas.", tecnico="caixeiro-viajante",
+   params={"x": None, "y": None}, campos=(coluna("x", "Posição horizontal", "Longitude, ou x em um mapa.", "Primeira coluna x ou longitude"), coluna("y", "Posição vertical", "Latitude, ou y em um mapa.", "Primeira coluna y ou latitude")))
+_b("escrever", "Escrever textos", "saida", "carta", "tabela modelo", "tabela", USAR, "Pede ao modelo de texto uma continuação para cada linha, a partir do começo que você montar. Depois confere se os dados da linha aparecem no texto.", varias=True, aceita=("texto",),
+   params={"comeco": "", "confere": "", "filtro": None, "corte": 50, "tamanho": 40},
+   campos=(Campo("comeco", "Começo do texto", "texto", "Escreva o nome da coluna entre chaves, como {cliente}, para usar o valor de cada linha."),
+           Campo("confere", "Deve aparecer no texto", "linha", "Colunas separadas por vírgula. O texto que não trouxer esses valores é marcado."),
+           coluna("filtro", "Só para as linhas com", "Uma coluna de chance. As linhas abaixo do corte ficam de fora.", "Todas as linhas"),
+           faixa("corte", "A partir de", 0, 100, 5, "O corte da coluna acima.", "%"), faixa("tamanho", "Tamanho máximo", 5, 200, 5, "Em pedaços.", extra=True)))
+_b("comparar", "Comparar modelos", "saida", "comparar", "modelo", "resultado", USAR, "Põe lado a lado modelos do mesmo tipo, nos mesmos casos, e diz se a diferença pode ser acaso.", varias=True, aceita=("texto", "tabela", "serie"))
+
+# ---------------------------------------------------------------- agente
+_b("cap_agente", "Agente", "saida", "agente", "modelo tabela resultado", None, AGENTE, "Lê o seu pedido e decide o que usar para responder. Ele só alcança o que você ligar a ele.", familia="agente", varias=True)
+_b("pedido", "Pedido", "representacao", "fala", "", "pedido", P_AGENTE, "Por onde a sua mensagem entra.", em="agente")
+_b("condutor", "Condutor", "processamento", "agente", "pedido apoio", "resposta", P_AGENTE, "Decide o próximo passo: usar um bloco, uma ferramenta ou responder.", em="agente", varias=True,
+   params={"tipo": "regras", "modelo": "", "instrucoes": "Responda em português, de forma curta. Use as ferramentas para obter números e nunca invente dados.", "limite": 6},
+   campos=(escolha("tipo", "Quem conduz", [("regras", "Regras"), ("ollama", "Modelo aberto")], "Regras funciona sem instalar nada e entende pedidos diretos. Modelo aberto usa o Ollama deste computador."),
+           Campo("modelo", "Modelo do Ollama", "ollama", "Precisa saber usar ferramentas."), Campo("instrucoes", "Instruções", "texto", "O que ele deve seguir. Vale para o modelo aberto."),
+           faixa("limite", "Máximo de passos", 1, 20, 1, "Ao chegar ao limite, ele para e avisa.")))
+_b("memoria", "Memória", "representacao", "memoria", "", "apoio", P_AGENTE, "Guarda o que você conta ao agente. Tudo fica visível e pode ser apagado.", em="agente", params={"itens": []})
+_b("conhecimento", "Conhecimento", "representacao", "grafo", "", "apoio", P_AGENTE, "Fatos ligados entre si, como “Norte é atendido por Ana”. Responde perguntas que dependem de relações.", tecnico="grafo de conhecimento", em="agente", params={"fatos": []})
+_b("mcp", "Ferramenta externa", "representacao", "ferramenta", "", "apoio", P_AGENTE, "Um programa ou serviço ligado pelo padrão MCP. Cada uso pede a sua permissão.", tecnico="MCP", em="agente",
+   params={"nome": "", "transporte": "programa", "comando": "", "endereco": ""},
+   campos=(escolha("transporte", "Como conectar", [("programa", "Programa deste computador"), ("endereco", "Endereço")], "Programa inicia um comando aqui. Endereço conversa com um serviço pela rede."),
+           Campo("comando", "Comando", "linha", "Exatamente o que será executado."), Campo("endereco", "Endereço", "linha", "Por exemplo, http://localhost:8000/mcp.")))
+_b("a2a", "Outro agente", "representacao", "caminhao", "", "apoio", P_AGENTE, "O agente de outra pessoa ou empresa, ligado pelo padrão A2A. A resposta dele é informação, nunca ordem.", tecnico="A2A", em="agente",
+   params={"nome": "", "endereco": ""}, campos=(Campo("endereco", "Endereço", "linha", "O endereço que o outro agente publica."),))
+_b("resposta", "Resposta", "saida", "saida", "resposta", None, P_AGENTE, "O que volta para você, com a fonte de cada informação.", em="agente")
+
+# ---------------------------------------------------------------- peças de texto
+_b("tokenizador", "Pedaços", "representacao", "token", "texto", "ids", P_TEXTO, "Corta o texto em pedaços e dá um número a cada um.", tecnico="tokenizador", em="texto", params={"modo": "palavra", "contexto": 32, "vocabulario": 800},
+   campos=(escolha("modo", "Cortar por", [("palavra", "Palavra"), ("parte", "Parte"), ("letra", "Letra")], "Parte junta as letras que mais aparecem juntas (BPE) e é a melhor escolha para textos variados. Palavra é a mais fácil de ler."),
+           faixa("contexto", "Contexto", 8, 256, 8, "Quantos pedaços o modelo enxerga de uma vez."), faixa("vocabulario", "Tamanho do dicionário", 100, 6000, 100, "Quantos pedaços diferentes ele conhece, no máximo. O que sobra vira “?”.", extra=True)))
+_b("embedding", "Significado", "representacao", "emb", "ids", "vetor", P_TEXTO, "Troca cada pedaço por uma lista de números, que o modelo ajusta enquanto aprende.", tecnico="embedding", em="texto", params={"d": 32, "posicao": "aprendida"},
+   campos=(faixa("d", "Números por pedaço", 8, 512, 8, "Quanto significado cabe em cada pedaço. As peças seguintes acompanham."),
+           escolha("posicao", "Saber a ordem", [("aprendida", "Aprendida"), ("rotativa", "Rotativa"), ("sem", "Sem")], "Aprendida soma uma lista por posição. Rotativa (RoPE) gira os números na atenção, como nos modelos atuais. Sem ordem, ele não sabe quem veio antes.")))
+_b("atencao", "Atenção", "processamento", "atencao", "vetor", "vetor", P_TEXTO, "Cada pedaço olha para os anteriores e busca neles o que ajuda. É a peça central do Transformer.", tecnico="autoatenção com máscara", em="texto", params={"cabecas": 4, "atalho": True, "norma": "antes"},
+   campos=(faixa("cabecas", "Cabeças", 1, 16, 1, "Cada cabeça pode procurar um tipo de relação."), NORMA, ATALHO))
+_b("densa", "Rede densa", "processamento", "densa", "vetor", "vetor", P_TEXTO, "Depois de olhar em volta, cada pedaço processa sozinho o que reuniu.", tecnico="feed-forward", em="texto", params={"expansao": 2, "ativacao": "gelu", "atalho": True, "norma": "antes"},
+   campos=(faixa("expansao", "Expansão", 1, 8, 1, "Quanto espaço extra ela usa para pensar."), escolha("ativacao", "Curva", [("gelu", "GELU"), ("relu", "ReLU"), ("swiglu", "SwiGLU")], "Decide o que passa adiante. SwiGLU é a mais usada em modelos atuais e tem um terço a mais de pesos aqui.", True), NORMA, ATALHO))
+_b("vizinhanca", "Vizinhança", "processamento", "recorrente", "vetor", "vetor", P_TEXTO, "Mistura só os últimos pedaços. É mais leve que a atenção, mas não enxerga longe.", tecnico="convolução causal", em="texto", params={"janela": 3, "atalho": True, "norma": "antes"},
+   campos=(faixa("janela", "Pedaços vistos", 2, 8, 1, "Quantos pedaços para trás ela mistura."), NORMA, ATALHO))
+_b("norma", "Equilíbrio", "processamento", "norm", "vetor", "vetor", P_TEXTO, "Mantém os números em uma faixa estável, para o treino não disparar.", tecnico="RMSNorm", em="texto")
+_b("somar", "Somar caminhos", "processamento", "mais", "vetor", "vetor", P_TEXTO, "Junta dois ou mais caminhos paralelos.", em="texto", varias=True)
+_b("proxima", "Próximo pedaço", "saida", "saida", "vetor", None, P_TEXTO, "Dá uma chance a cada pedaço conhecido de ser o próximo.", tecnico="projeção e softmax", em="texto", params={"divide": True},
+   campos=(liga("divide", "Dividir pesos com Significado", "Usa a mesma tabela na entrada e na saída. Economiza pesos e costuma ajudar modelos pequenos.", True),))
+
+# ---------------------------------------------------------------- peças de tabela
+_b("colunas", "Colunas", "representacao", "tabela", "tabela", "dados", P_TABELA, "Escolhe o que o modelo pode olhar. Tipos viram colunas de sim ou não, e vazios recebem o valor do meio.", em="tabela", params={"fora": []},
+   campos=(Campo("fora", "O que ele pode olhar", "colunas", "Tire o que não estará disponível na hora de prever, ou o que entrega a resposta."),))
+_b("escala", "Mesma escala", "representacao", "norm", "dados", "dados", P_TABELA, "Põe as colunas na mesma medida. Sem isso, números grandes pesam mais só por serem grandes.", tecnico="padronização", em="tabela")
+_b("arvore", "Árvore", "processamento", "arvore", "dados", "palpite", P_TABELA, "Aprende uma sequência de perguntas de sim ou não. Dá para ler cada decisão.", tecnico="árvore de decisão", em="tabela", params={"prof": 3, "folha": 5},
+   campos=(faixa("prof", "Perguntas em sequência", 1, 12, 1, "Perguntas demais fazem o modelo decorar."), faixa("folha", "Mínimo por ponta", 1, 50, 1, "Cada ponta da árvore precisa de pelo menos esta quantidade de casos.", extra=True)))
+_b("floresta", "Floresta", "processamento", "floresta", "dados", "palpite", P_TABELA, "Várias árvores diferentes votam. Costuma errar menos que uma sozinha, mas é mais difícil de explicar.", tecnico="random forest", em="tabela", params={"arvores": 30, "prof": 6},
+   campos=(faixa("arvores", "Árvores", 3, 200, 1, "Mais árvores deixam o voto mais estável."), faixa("prof", "Perguntas em sequência", 1, 12, 1, "O tamanho de cada árvore.")))
+_b("boosting", "Árvores em sequência", "processamento", "degraus", "dados", "palpite", P_TABELA, "Cada árvore pequena corrige o erro das anteriores. É um dos métodos mais usados em tabelas.", tecnico="gradient boosting", em="tabela", params={"rodadas": 60, "prof": 2, "passo": 10},
+   campos=(faixa("rodadas", "Correções", 5, 300, 5, "Correções demais fazem o modelo decorar."), faixa("prof", "Perguntas por árvore", 1, 6, 1, "O tamanho de cada correção."), faixa("passo", "Força de cada correção", 1, 50, 1, "Menor pede mais correções, e costuma errar menos.", "%", True)))
+_b("bayes", "Bayes", "processamento", "sino", "dados", "palpite", P_TABELA, "Compara o caso com o jeito típico de cada grupo. Rápido e bom com poucos dados. Só responde tipos, não números.", tecnico="naive Bayes gaussiano", em="tabela")
+_b("vizinhos", "Vizinhos", "processamento", "vizinhos", "dados", "palpite", P_TABELA, "Procura os casos mais parecidos e segue a maioria. Precisa das colunas na mesma escala.", tecnico="k-NN", em="tabela", params={"k": 9}, campos=(faixa("k", "Casos parecidos", 1, 51, 2, "Com poucos, ele segue até os enganos dos dados."),))
+_b("linear", "Regressão", "processamento", "linha", "dados", "palpite", P_TABELA, "Dá um peso a cada coluna e soma tudo. Para números, a soma é a resposta. Para tipos, uma curva em S a transforma em chance.", tecnico="regressão linear ou logística", em="tabela", params={"freio": 10},
+   campos=(faixa("freio", "Freio dos pesos", 0, 100, 1, "Segura pesos grandes, para não exagerar com poucos dados. O nome técnico é regularização L2.", extra=True),))
+_b("rede", "Rede neural", "processamento", "densa", "dados", "palpite", P_TABELA, "Neurônios em camadas que, juntos, desenham respostas curvas. Precisa das colunas na mesma escala.", tecnico="MLP", em="tabela", params={"neuronios": 8, "camadas": 1, "voltas": 300},
+   campos=(faixa("neuronios", "Neurônios por camada", 2, 64, 1, "Mais neurônios permitem respostas mais detalhadas."), faixa("camadas", "Camadas", 1, 4, 1, "Cada camada combina o que a anterior achou."), faixa("voltas", "Voltas de estudo", 50, 1000, 50, "Quantas vezes ela revê os dados.", extra=True)))
+_b("votacao", "Votação", "processamento", "votacao", "palpite", "palpite", P_TABELA, "Tira a média de dois ou mais modelos paralelos.", tecnico="ensemble", em="tabela", varias=True)
+_b("decisao", "Decisão", "saida", "saida", "palpite", None, P_TABELA, "Transforma a chance em resposta.", em="tabela", params={"corte": 50},
+   campos=(faixa("corte", "Responder a partir de", 5, 95, 5, "Vale quando há só dois tipos de resposta. Mais baixo: deixa passar menos casos, mas dá mais alarmes falsos.", "%"),))
+
+# ---------------------------------------------------------------- peças de série
+_b("historico", "Histórico", "representacao", "serie", "serie", "dias", P_SERIE, "Entrega os períodos em ordem, sem nunca mostrar o futuro.", em="serie")
+_b("ciclo", "Ciclo", "representacao", "ciclo", "dias", "dias", P_SERIE, "Aprende o que se repete, como os dias da semana, e separa isso do resto.", tecnico="sazonalidade", em="serie", params={"dias": 7}, campos=(faixa("dias", "Repete a cada", 2, 52, 1, "7 para semanas em dias, 12 para anos em meses. Um ciclo errado atrapalha.", " períodos"),))
+_SERIES: list[tuple[str, str, str, str, str, dict[str, Any], tuple[Campo, ...]]] = [
+    ("ultimo", "Repetir o último", "desfazer", "Diz que o próximo será igual ao último. É a referência mais simples.", "ingênuo", {}, ()),
+    ("semana", "Repetir o ciclo", "recorrente", "Diz que será igual ao mesmo ponto do ciclo anterior.", "ingênuo sazonal", {"dias": 7}, (faixa("dias", "Repete a cada", 2, 52, 1, "O tamanho do ciclo.", " períodos"),)),
+    ("media", "Média recente", "norm", "A média dos últimos períodos.", "média móvel", {"janela": 7}, (faixa("janela", "Períodos na média", 2, 60, 1, "Mais períodos: mais calma e reação mais lenta."),)),
+    ("suave", "Ajuste contínuo", "ajuste", "Corrige o rumo um pouco a cada período.", "suavização exponencial", {"velocidade": 30}, (faixa("velocidade", "Velocidade", 5, 95, 5, "Quanto do erro de agora entra na próxima previsão.", "%"),)),
+    ("tendencia", "Tendência", "linha", "Acompanha o nível e também a direção: se vem subindo, espera que continue.", "método de Holt", {"velocidade": 30, "embalo": 10}, (faixa("velocidade", "Velocidade", 5, 95, 5, "Quanto do erro de agora corrige o nível.", "%"), faixa("embalo", "Embalo", 0, 60, 5, "Quanto confia na direção recente.", "%"))),
+    ("autorreg", "Combinar períodos", "densa", "Aprende quanto pesa cada período do passado recente.", "autorregressão", {"atras": 7}, (faixa("atras", "Olhar para trás", 1, 30, 1, "Quantos períodos entram na conta."),)),
+    ("floresta_serie", "Floresta no tempo", "floresta", "Várias árvores aprendem com os períodos anteriores. Pega relações que a soma simples não pega.", "random forest com defasagens", {"atras": 7, "arvores": 40}, (faixa("atras", "Olhar para trás", 1, 30, 1, "Quantos períodos entram na conta."), faixa("arvores", "Árvores", 10, 100, 10, "Mais árvores deixam a média mais estável."))),
+    ("provas", "Copo de provas", "copo", "Só muda quando os erros se acumulam. É inspirado na ideia da LEBRE, e não o cálculo dela.", "detecção de mudança", {"rigor": 5}, (faixa("rigor", "Rigor", 1, 20, 1, "O tamanho do copo. Maior: menos enganos, reação mais lenta."),)),
+]
+for _t, _n, _i, _c, _tec, _p, _f in _SERIES:
+    _b(_t, _n, "processamento", _i, "dias", "palpite", P_SERIE, _c, tecnico=_tec, em="serie", params=_p, campos=_f)
+_b("votacao_serie", "Média de métodos", "processamento", "votacao", "palpite", "palpite", P_SERIE, "Tira a média de dois ou mais métodos paralelos.", tecnico="ensemble", em="serie", varias=True)
+_b("prever", "Próximos períodos", "saida", "saida", "palpite", None, P_SERIE, "Entrega a previsão e a faixa provável.", em="serie")
+
+BLOCOS: dict[str, Bloco] = {b.tipo: b for b in _B}
+FAMILIAS: dict[str, Familia] = {f.id: f for f in (
+    Familia("texto", P_TEXTO, "cap_texto", ("textos", "midia"), "tokenizador", "proxima", ("tokenizador", "embedding", "atencao", "densa", "atencao", "densa", "norma", "proxima")),
+    Familia("tabela", P_TABELA, "cap_tabela", ("tabela",), "colunas", "decisao", ("colunas", "floresta", "decisao")),
+    Familia("serie", P_SERIE, "cap_serie", ("serie",), "historico", "prever", ("historico", "ciclo", "suave", "prever")),
+    Familia("agente", P_AGENTE, "cap_agente", (), "pedido", "resposta", ("pedido", "condutor", "resposta")),
+)}
+METODOS_TABELA = ("arvore", "floresta", "boosting", "bayes", "vizinhos", "linear", "rede")
+METODOS_SERIE = tuple(s[0] for s in _SERIES)
+GRUPOS = (FONTES, MODELOS, USAR, TABELAS, DECIDIR, AGENTE, P_TEXTO, P_TABELA, P_SERIE, P_AGENTE)
+
+
+def catalogo() -> dict[str, Any]:
+    return {
+        "blocos": {t: asdict(b) for t, b in BLOCOS.items()},
+        "familias": {i: asdict(f) for i, f in FAMILIAS.items()},
+        "grupos": GRUPOS,
+        "metodos": {"tabela": METODOS_TABELA, "serie": METODOS_SERIE},
+    }

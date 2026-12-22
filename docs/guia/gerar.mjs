@@ -1,0 +1,34 @@
+/* Tira os prints do programa rodando e gera "Guia da Arqueia.pdf". Uso: node docs/guia/gerar.mjs */
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { abrir } from "../../tests/tela/nav.mjs";
+const AQUI = import.meta.dirname, t = await abrir({ w: 1360, h: 800, fotos: join(AQUI, "img") }), { js, clica, espera, foto, tecla } = t;
+const com = (corpo) => js(`(async()=>{const {P}=await import("/js/projeto.js"),{S}=await import("/js/estado.js"),{A}=await import("/js/canvas.js");${corpo}})()`);
+await t.cdp("Emulation.setDeviceMetricsOverride", { width: 1360, height: 800, deviceScaleFactor: 1.5, mobile: false });
+await js(`document.querySelector("#dialogo").close()`); await clica("[data-acao=executar]"); await espera(4000); await js(`document.activeElement.blur()`);
+await foto("central");
+await clica("[data-acao=menu_arquivo]"); await espera(250); await t.cdp("Emulation.setDeviceMetricsOverride", { width: 1120, height: 330, deviceScaleFactor: 1.5, mobile: false }); await espera(100);
+if (!await js(`!!document.querySelector(".menu")`)) await clica("[data-acao=menu_arquivo]"); await foto("salvar"); await js(`document.querySelector(".menu button").focus()`); await tecla("Escape"); await t.cdp("Emulation.setDeviceMetricsOverride", { width: 1360, height: 800, deviceScaleFactor: 1.5, mobile: false }); await espera(400); await clica("[data-acao=tudo]"); await espera(400);
+const tab = await t.cap("tabela"), txt = await t.cap("texto"), ser = await t.cap("serie"), ag = await t.cap("agente");
+await clica('[data-painel="doca"] [data-recolher]'); await com(`A.ir("${tab}");A.alternar("${tab}")`); await espera(700); await foto("capsula");
+await com(`A.alternar("${tab}")`);
+const ver = async (cap, aba, nome, peca) => { await js(`localStorage.setItem("arqueia.explorar",'"${aba}"')`); await t.explorar(cap, peca); await t.ate(`!document.querySelector(".ex-espera")`); await espera(400); await js(`document.activeElement.blur()`); if (nome) await foto(nome); };
+await ver(txt, "ver", "transformer"); await clica('[data-ex="conta"]'); await espera(600);
+await js(`document.querySelectorAll(".conta-passo")[2].scrollIntoView({block:"start"})`); await espera(200); await foto("transformer-conta"); await tecla("Escape");
+await clica('[data-painel="doca"] [data-recolher]'); await com(`A.ir("${ag}")`); await clica('[data-aba="conversa"]'); await espera(500);
+await js(`(()=>{const i=document.querySelector("#fala");i.value="Quais pedidos vão atrasar?";i.closest("form").requestSubmit()})()`); await espera(2500);
+await t.arrasta([600, 510], [600, 330]); await js(`document.querySelector("#falas").scrollTop=0;document.activeElement.blur()`); await espera(300); await foto("agente");
+await t.exemplo("metodos"); await espera(1500);
+const caps = await com(`return P.capsulas().map(c=>[P.nomeDe(c),c.id])`), id = (n) => caps.find((c) => c[0].startsWith(n))[1];
+for (const [n, f] of [["Árvore", "arvore"], ["Regressão", "regressao"], ["Rede", "rede"], ["Vizinhos", "vizinhos"]]) { await ver(id(n), "ver", f); await tecla("Escape"); }
+await ver(id("Regressão"), "conta", "regressao-conta"); await clica('[data-ex="mapa"]'); await espera(500); await foto("mapa"); await tecla("Escape");
+await t.exemplo("previsoes"); await espera(1500); const s2 = await com(`return P.capsulas()[1].id`); await ver(s2, "ver", "previsao"); await tecla("Escape");
+await t.exemplo("desenhos"); const d = await t.cap("texto"); await ver(d, "criar"); await clica('[data-r="1"]'); await clica("[data-vai]"); await espera(900); await clica('[data-r="3"]'); await clica("[data-vai]"); await espera(900); await foto("criar"); await tecla("Escape");
+await t.exemplo("clientes"); await espera(1200); await clica("[data-acao=executar]"); await espera(1500); await com(`const n=P.nos.find(q=>q.tipo==="regras").id;A.ir(n);A.aba("resultado",n)`); await espera(300); await clica("[data-acao=tudo]"); await espera(500); await js(`document.activeElement.blur()`); await foto("decidir");
+await clica("[data-acao=galeria]"); await espera(400); await js(`document.activeElement.blur()`); await foto("exemplos"); await tecla("Escape");
+await t.cdp("Page.navigate", { url: pathToFileURL(join(AQUI, "guia.html")).href }); await espera(1500);
+t.ok("todas as figuras existem", await js(`[...document.images].every(i=>i.naturalWidth>0)`));
+const r = await t.cdp("Page.printToPDF", { printBackground: true, preferCSSPageSize: true, displayHeaderFooter: true, headerTemplate: "<i></i>", footerTemplate: '<div style="width:100%;font:8px Segoe UI;color:#7a6d8c;text-align:center"><span class="pageNumber"></span></div>', generateDocumentOutline: true, generateTaggedPDF: true });
+writeFileSync(join(AQUI, "Guia da Arqueia.pdf"), Buffer.from(r.result.data, "base64"));
+t.fim();

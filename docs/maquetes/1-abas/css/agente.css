@@ -1,0 +1,31 @@
+/* Projeto de agente e escolha entre modelo e agente. */
+#nome-projeto { display: flex; align-items: center; gap: 9px; min-width: 0; }
+#nome-projeto > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#nome-projeto .selo { flex: none; }
+.tipos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.tipo { display: grid; gap: 6px; justify-items: start; align-content: start; padding: 18px 20px; border: 2px solid var(--borda); border-radius: 14px; background: var(--painel); text-align: left; }
+.tipo:hover { border-color: var(--borda-forte); }
+.tipo[aria-pressed="true"] { border-color: var(--acao); background: var(--acao-leve); }
+.tipo b { font-size: 19px; }
+.tipo svg.ic { width: 28px; height: 28px; color: var(--acao); }
+.tipo .etapas { font-size: 13px; font-weight: 600; }
+.duas.assistir { grid-template-columns: minmax(0, 1fr) 360px; }
+.foco .duas.assistir { grid-template-columns: minmax(0, 1fr); }
+.titulo-passo { padding: 0; font-weight: 600; white-space: normal; text-align: left; }
+.origem { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid var(--acao); border-radius: 12px; background: var(--acao-leve); }
+.origem svg { color: var(--acao); }
+.lembranca { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.lembranca label small { font-weight: 400; }
+.vazio { justify-items: center; padding: 40px; text-align: center; }
+.grafico.relacoes { max-height: max(300px, calc(100vh - 380px)); }
+.grafico.relacoes text { font-size: 13px; stroke-width: 6px; }
+.grafico.relacoes .nome { fill: var(--texto); }
+.grafico.relacoes .ordem { fill: #fff; stroke: none; font-weight: 700; font-size: 15px; }
+.relacao { stroke: var(--borda-forte); stroke-width: 1.5; }
+.relacao.sel { stroke: var(--acao); stroke-width: 4; stroke-dasharray: 1; animation: tracar .6s ease-in-out backwards; }
+@keyframes tracar { from { stroke-dashoffset: 1; } }
+.entidade:not(.sel) { opacity: .5; }
+.entidade.sel circle { stroke: var(--acao); stroke-width: 3; }
+.entidade.sel .nome { font-weight: 700; }
+@media (max-width: 1000px) { .tipos { grid-template-columns: 1fr; } }
+.item.linha { display: flex; flex-wrap: nowrap; gap: 12px; }

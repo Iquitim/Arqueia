@@ -1,0 +1,187 @@
+"""O grafo do projeto: nós, fios e a conferência em linguagem simples."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from arqueia.dominio.blocos import BLOCOS, FAMILIAS
+from arqueia.erros import ErroArqueia, NaoAchado
+
+MAX_NOS, MAX_FIOS = 600, 2000
+
+
+class No(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")
+    tipo: str
+    x: float = 0
+    y: float = 0
+    nome: str | None = Field(default=None, max_length=120)
+    pai: str | None = None
+    aberta: bool = False
+    params: dict[str, Any] = Field(default_factory=dict)
+    afastou: dict[str, list[float]] | None = None
+
+    @property
+    def bloco(self):  # noqa: ANN201 (Bloco, sem repetir o import)
+        return BLOCOS[self.tipo]
+
+    @property
+    def rotulo(self) -> str:
+        return self.nome or self.bloco.nome
+
+
+class Fio(BaseModel):
+    de: str
+    para: str
+
+
+class Grafo(BaseModel):
+    nos: list[No] = Field(default_factory=list, max_length=MAX_NOS)
+    fios: list[Fio] = Field(default_factory=list, max_length=MAX_FIOS)
+
+    def conferir_forma(self) -> Grafo:
+        """Recusa o que a interface nunca produziria: tipos desconhecidos, ids repetidos e pontas soltas."""
+        ids = {n.id for n in self.nos}
+        if len(ids) != len(self.nos):
+            raise ErroArqueia("O projeto tem blocos repetidos e não pode ser lido.")
+        for n in self.nos:
+            if n.tipo not in BLOCOS:
+                raise ErroArqueia(f"Este projeto usa um bloco que esta versão não conhece: {n.tipo}.")
+            if n.pai is not None and (n.pai not in ids or not self.no(n.pai).bloco.familia):
+                raise ErroArqueia("O projeto tem uma peça fora do lugar e não pode ser lido.")
+            n.params = {**n.bloco.params, **{k: v for k, v in n.params.items() if k in n.bloco.params}}
+        self.fios = [f for f in self.fios if f.de in ids and f.para in ids]
+        return self
+
+    # ------------------------------------------------------------ consulta
+    def no(self, nid: str) -> No:
+        for n in self.nos:
+            if n.id == nid:
+                return n
+        raise NaoAchado("Este bloco não existe mais no projeto.")
+
+    def familia(self, nid: str) -> str:
+        f = self.no(nid).bloco.familia
+        if not f:
+            raise ErroArqueia("Este bloco não é um modelo.")
+        return f
+
+    def ligados(self, nid: str) -> list[No]:
+        return [self.no(f.de) for f in self.fios if f.para == nid]
+
+    def filhos(self, cap: str) -> list[No]:
+        return [n for n in self.nos if n.pai == cap]
+
+    def fonte(self, cap: str) -> No | None:
+        fontes = FAMILIAS[self.familia(cap)].fontes
+        return next((n for n in self.ligados(cap) if n.tipo in fontes), None)
+
+    def usados(self, cap: str) -> set[str]:
+        """As peças que levam à saída da cápsula. As demais estão soltas e não fazem parte do modelo."""
+        ultima = FAMILIAS[self.familia(cap)].ultima
+        pilha = [n.id for n in self.filhos(cap) if n.tipo == ultima][:1]
+        vistos: set[str] = set()
+        while pilha:
+            a = pilha.pop()
+            if a not in vistos:
+                vistos.add(a)
+                pilha += [f.de for f in self.fios if f.para == a]
+        return vistos
+
+    def pecas(self, cap: str) -> list[tuple[No, list[str]]]:
+        """Peças usadas, da entrada para a saída, com os ids de quem alimenta cada uma."""
+        usados = self.usados(cap)
+        entra = {i: [f.de for f in self.fios if f.para == i and f.de in usados] for i in usados}
+        return [(self.no(i), entra[i]) for i in ordenar(entra)]
+
+    def assinatura(self, cap: str) -> str:
+        """Muda quando muda algo que altera o modelo. Mover ou renomear blocos não conta."""
+        fonte = self.fonte(cap)
+        corpo = [
+            self.no(cap).params,
+            sorted([p.id, p.tipo, p.params, de] for p, de in self.pecas(cap)),
+            [fonte.tipo, fonte.params] if fonte else None,
+        ]
+        return hashlib.sha256(json.dumps(corpo, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+    def aprendiz(self, cap: str) -> No | None:
+        """A única peça que aprende, quando há só uma. É ela que o teste de métodos troca."""
+        from arqueia.dominio.blocos import METODOS_SERIE, METODOS_TABELA
+
+        l = [p for p, _ in self.pecas(cap) if p.tipo in METODOS_TABELA + METODOS_SERIE]
+        return l[0] if len(l) == 1 else None
+
+    # ------------------------------------------------------------ conferência
+    def problemas(self, cap: str) -> list[dict[str, str]]:
+        c, fam = self.no(cap), FAMILIAS[self.familia(cap)]
+        out: list[dict[str, str]] = []
+
+        def falta(no: str, texto: str) -> None:
+            out.append({"no": no, "texto": texto})
+
+        if fam.fontes:
+            fonte = self.fonte(cap)
+            if fonte is None:
+                falta(cap, f"{c.rotulo} não tem com o que aprender. Ligue a ele {BLOCOS[fam.fontes[0]].nome}.")
+            elif "arquivo" in fonte.params and not fonte.params["arquivo"]:
+                falta(cap, f"{fonte.rotulo} ainda está sem dados. Clique no bloco e escolha um arquivo.")
+        filhos = self.filhos(cap)
+        for t in (fam.primeira, fam.ultima):
+            n = sum(p.tipo == t for p in filhos)
+            if n != 1:
+                falta(cap, f"Falta a peça {BLOCOS[t].nome}." if n == 0 else f"Só pode haver uma peça {BLOCOS[t].nome}.")
+        if out:
+            return out
+        try:
+            pecas = self.pecas(cap)
+        except ErroArqueia as e:
+            return [{"no": cap, "texto": e.mensagem}]
+        if fam.primeira not in {p.tipo for p, _ in pecas}:
+            falta(cap, f"{BLOCOS[fam.primeira].nome} não chega até {BLOCOS[fam.ultima].nome}. Ligue as peças.")
+        for p, de in pecas:
+            if not de and p.tipo != fam.primeira and p.bloco.sai != "apoio":
+                falta(p.id, f"{p.rotulo} não recebe nada. Ligue uma peça à entrada.")
+            for q in de:
+                if self.no(q).bloco.sai not in p.bloco.entra:
+                    falta(p.id, f"{self.no(q).rotulo} não pode ser ligado a {p.rotulo}.")
+        if fam.id == "texto" and not out:
+            self._conferir_texto(pecas, falta)
+        return out
+
+    def _conferir_texto(self, pecas: list[tuple[No, list[str]]], falta: Any) -> None:
+        d = next((int(p.params["d"]) for p, _ in pecas if p.tipo == "embedding"), 0)
+        rot = any(p.tipo == "embedding" and p.params["posicao"] == "rotativa" for p, _ in pecas)
+        for p, _ in pecas:
+            if p.tipo == "atencao":
+                h = int(p.params["cabecas"])
+                if d % h:
+                    ok = max(q for q in range(1, h + 1) if d % q == 0 and (not rot or (d // q) % 2 == 0))
+                    falta(p.id, f"{d} números não se dividem igualmente entre {h} cabeças. Use {ok}.")
+                elif rot and (d // h) % 2:
+                    falta(p.id, "Com a ordem rotativa, cada cabeça precisa de uma quantidade par de números.")
+
+
+def ordenar(entra: dict[str, list[str]]) -> list[str]:
+    """Ordem topológica estável. Recusa voltas."""
+    feitos: list[str] = []
+    marca: dict[str, int] = {}
+
+    def ir(i: str) -> None:
+        if marca.get(i) == 2:
+            return
+        if marca.get(i) == 1:
+            raise ErroArqueia("Há uma volta sem fim nas ligações. Remova uma delas.")
+        marca[i] = 1
+        for q in entra[i]:
+            ir(q)
+        marca[i] = 2
+        feitos.append(i)
+
+    for i in entra:
+        ir(i)
+    return feitos

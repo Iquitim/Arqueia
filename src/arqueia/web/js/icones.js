@@ -1,0 +1,21 @@
+/* Ícones de traço, todos no mesmo quadro de 24 por 24. */
+export const icones = {
+  filtro: "M4 5h16l-6 8v6l-4-2v-4z", conta: "M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01", caminhos: "M12 3v6M12 9l-7 6v5M12 9l7 6v5M9 3h6M12 9v11", pares: "M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 7l8 10M8 17l8-10", quantos: "M5 20h4v-5H5zM10 20h4V10h-4zM15 20h4V5h-4zM4 9l4-4 3 2", salvar: "M5 4h11l4 4v12H5zM8 4v5h7V4M8 20v-6h8v6",
+  texto: "M5 4h14M5 9h14M5 14h9M5 19h6", token: "M4 7h6v10H4zM14 7h6v4h-6zM14 14h6v3h-6z", emb: "M4 18 9 8l4 6 3-5 4 9",
+  atencao: "M5 6h.01M5 12h.01M5 18h.01M19 12h.01M7 6l10 5M7 12h10M7 18l10-5", recorrente: "M17 4l3 3-3 3M20 7H9a5 5 0 0 0 0 10h7",
+  norm: "M4 12h16M7 7l-3 5 3 5M17 7l3 5-3 5", saida: "M5 19V11M12 19V5M19 19v-5", tabela: "M4 5h16v14H4zM4 10h16M10 5v14",
+  arvore: "M12 4v5M12 9l-6 5M12 9l6 5M6 14v5M18 14v5", serie: "M3 15l4-6 4 4 4-8 6 9", pessoa: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c1-5 4-7 8-7s7 2 8 7",
+  memoria: "M5 6c0-3 14-3 14 0v12c0 3-14 3-14 0zM5 6c0 3 14 3 14 0M5 12c0 3 14 3 14 0", grafo: "M6 6h.01M18 8h.01M9 18h.01M7 7l10 1M7 8l2 9M17 9l-7 8",
+  ferramenta: "M14 6a4 4 0 0 0 5 5l-9 9-4-4 9-9zM14 6l3-2", agente: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M17 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6M10 10l5 4",
+  imagem: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01", floresta: "M8 3l4 6H4zM8 9v9M17 7l4 7h-8zM17 14v6M3 20h18", degraus: "M4 20v-4h5v-5h5V6h6",
+  sino: "M3 18c5 0 5-12 9-12s4 12 9 12M12 6v12", vizinhos: "M12 12h.01M5 8h.01M7 17h.01M17 6h.01M19 15h.01M12 12l-6-3M12 12l-4 4M12 12l4-5M12 12l6 3", linha: "M4 19 20 5M7 9h.01M10 15h.01M14 7h.01M17 12h.01",
+  densa: "M5 7h.01M5 17h.01M12 5h.01M12 12h.01M12 19h.01M19 12h.01M6 7l5-2M6 7l5 5M6 17l5-5M6 17l5 2M13 5l5 6M13 12h5M13 19l5-6", votacao: "M5 5l5 6M5 19l5-6M10 12h9M16 9l3 3-3 3", ciclo: "M20 12a8 8 0 1 1-3-6M17 2v4h-4",
+  distribuir: "M12 4v4M12 8H5v4M12 8h7v4M12 8v4M3 13h4v6H3zM10 13h4v6h-4zM17 13h4v6h-4z", rota: "M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7", fala: "M4 5h16v11H10l-5 4v-4H4z",
+  caminhao: "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4", copo: "M6 4h12l-2 16H8zM7 12h10", plano: "M5 4h14v16H5zM8 9l2 2 3-4M8 15h8", carta: "M4 6h16v12H4zM4 7l8 6 8-6",
+  comparar: "M7 20V10M12 20V4M17 20v-7M4 20h16", ajuste: "M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4", lista: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  lupa: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M16 16l5 5", tema: "M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10", ajuda: "M9 9a3 3 0 1 1 4 3c-1 .6-1 1-1 2M12 18h.01", tocar: "M7 4l12 8-12 8z", pausa: "M8 5v14M16 5v14", parar: "M6 6h12v12H6z",
+  desfazer: "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3", refazer: "M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3", mais: "M12 5v14M5 12h14", menos: "M5 12h14", ajustar: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", foco: "M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5",
+  novo: "M6 3h8l5 5v13H6zM14 3v5h5", seta: "M9 5l7 7-7 7", anterior: "M15 5l-7 7 7 7", fechar: "M6 6l12 12M18 6L6 18", dentro: "M12 5C6 5 3 12 3 12s3 7 9 7 9-7 9-7-3-7-9-7M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6", arrumar: "M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z",
+  abre: "M6 15l6-6 6 6", desce: "M6 9l6 6 6-6", pega: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01", baixar: "M12 4v11M7 11l5 5 5-5M5 20h14", subir: "M12 16V5M7 9l5-5 5 5M5 20h14", lixo: "M5 7h14M10 4h4M7 7l1 13h8l1-13M10 11v5M14 11v5", copiar: "M9 9h11v11H9zM5 15H4V4h11v1",
+  certo: "M5 12l5 5 9-10", aviso: "M12 4l9 16H3zM12 10v4M12 17h.01", pasta: "M3 6h6l2 3h10v10H3z", painel_e: "M4 5h16v14H4zM9 5v14", painel_d: "M4 5h16v14H4zM15 5v14", painel_b: "M4 5h16v14H4zM4 14h16", janela: "M4 5h16v14H4zM4 9h16", som: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6",
+};

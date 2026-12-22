@@ -70,7 +70,7 @@ Prever é metade do caminho. Outros blocos filtram, calculam e resumem tabelas, 
 
 ## Um agente com núcleo à vista
 
-O agente conversa com o seu fluxo e escolhe qual bloco responde a cada pedido. Quem decide é o **núcleo**: um SLM que você treina em segundos ou um LLM aberto. A conversa mostra a chance de cada opção. Na dúvida, ele pergunta.
+O agente conversa com o seu fluxo e escolhe qual bloco responde a cada pedido. Quem decide é o **núcleo**: um SLM que você treina em segundos ou um LLM aberto. A conversa mostra a chance de cada opção. Na dúvida, ele pergunta. Mesmo sem LLM, entende datas como “amanhã”, “sexta” ou “24/12” e responde com a linha daquele dia.
 
 ![A conversa com o agente: a chance de cada opção, a resposta e, ao lado, o núcleo e o prompt de sistema](docs/guia/img/agente.png)
 
@@ -135,6 +135,7 @@ Requer Windows, Python 3.14 e [uv](https://docs.astral.sh/uv/).
 
 ```
 uv sync
+uv run python ferramentas/buscar_motor.py          # traz o motor dos modelos abertos (llama.cpp)
 uv run arqueia                                     # abre o programa
 uv run pytest -n 4                                 # testes do motor
 node tests/tela/uso.mjs                            # testes de tela (Node 22 e Chrome)
@@ -159,6 +160,8 @@ node docs/guia/gerar.mjs                           # prints e guia em PDF
 uv run --group build python empacotar/montar.py    # portátil (em zip e já aberto), instalador e SHA-256 em dist/
 ```
 
+O motor não fica no repositório: sem o segundo comando, a Arqueia abre, mas os LLMs do catálogo não rodam. O instalador e o portátil já o trazem.
+
 O instalador precisa do [Inno Setup 6](https://jrsoftware.org/isinfo.php). Para usar outra pasta de dados, defina `ARQUEIA_DADOS`.
 
 | Pasta | O que tem |
@@ -166,7 +169,7 @@ O instalador precisa do [Inno Setup 6](https://jrsoftware.org/isinfo.php). Para 
 | `src/arqueia` | Motor em Python e, em `web/`, a interface |
 | `specs`, `docs/decisoes.md` | Especificações e decisões do projeto |
 | `empacotar` | Portátil e instalador |
-| `ferramentas` | Treino dos exemplos que vão prontos |
+| `ferramentas` | Treino dos exemplos que vão prontos, busca do motor e listas do catálogo de modelos e do fine-tuning |
 | `docs/guia` | O guia, em HTML e PDF, e o programa que tira os prints |
 | `docs/maquetes` | Maquetes usadas antes do código |
 | `marca` | Logo e símbolo originais |

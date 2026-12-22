@@ -13,7 +13,8 @@ PODE = {
     "decisao": {"decisao", "dominio"},
     "execucao": {"execucao", "familias", "armazenamento", "dominio"},
     "exportar": {"exportar", "familias", "armazenamento", "dominio"},
-    "servico": {"servico", "agente", "execucao", "decisao", "familias", "armazenamento", "dominio", "config"},
+    "abertos": {"abertos", "familias", "armazenamento", "dominio", "config"},
+    "servico": {"servico", "abertos", "agente", "execucao", "decisao", "familias", "armazenamento", "dominio", "config"},
     "agente": {"agente", "servico", "familias", "armazenamento", "dominio"},
     "exemplos": {"exemplos", "servico", "familias", "armazenamento", "dominio"},
 }

@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING, Any
 
 from arqueia.armazenamento import arquivos as aq
 from arqueia.dominio.blocos import BLOCOS, FAMILIAS
+from arqueia.dominio.entradas import MAX_CELULA_TEXTO
 from arqueia.dominio.grafo import Fio, Grafo, No
+from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia
 from arqueia.exemplos import dados
 from arqueia.familias.midia import pedacos as md
@@ -75,6 +77,8 @@ def dado_pronto(lab: Laboratorio, pid: str, qual: str) -> tuple[str, str, str]:
     """(tipo do bloco, arquivo guardado, nome)."""
     if qual == "texto":
         return "textos", lab.dep.guardar_dado(pid, dados.historias().encode(), "txt"), "Histórias curtas"
+    if qual == "instrucao":
+        return "textos", entrada.guardar_tabela(lab.dep, pid, _estilos()), "Avisos em quatro estilos"
     nome, rotulo = {"imagem": ("desenhos", "Formas coloridas"), "som": ("sons", "Efeitos curtos"), "video": ("videos", "Bolas em movimento")}[qual]
     return "midia", entrada.guardar_midia(lab.dep, pid, *midia_pronta(nome)), rotulo
 
@@ -138,6 +142,16 @@ def licao(m: Mesa) -> None:
     t = m.textos(0, 23, "Histórias curtas", dados.historias())
     c = m.cap("texto", 290, 0, "Contador de histórias", _transformer(64, 2, contexto=48, posicao="rotativa"), "historias", passos=3000, taxa=6)
     m.liga(c, t)
+
+
+def estilos(m: Mesa) -> None:
+    t = m.no("textos", 0, 23, "Avisos em quatro estilos", arquivo=entrada.guardar_tabela(m.lab.dep, m.pid, _estilos()))
+    c = m.cap("texto", 290, 0, "Redator com estilo", _transformer(64, 2, contexto=72, posicao="rotativa"), "estilos", passos=3000, prompt="formal")
+    m.liga(c, t)
+
+
+def _estilos() -> Tabela:
+    return Tabela.de_dicts(dados.estilos(), MAX_CELULA_TEXTO)
 
 
 def metodos(m: Mesa) -> None:
@@ -244,6 +258,7 @@ def _midia(dado: str, nome_dado: str, nome: str, d: int, passos: int, qual: str)
 EXEMPLOS: dict[str, tuple[str, str, str, str, Any]] = {
     "central": ("Central de entregas", "caminhao", "Do dado à decisão", "Prevê atrasos, escolhe o que sai primeiro, traça a rota, avisa clientes e conversa com você.", central),
     "licao": ("Por dentro do Transformer", "atencao", "Texto", "Um contador de histórias pequeno, feito para ser aberto e desmontado, com cada conta à vista.", licao),
+    "estilos": ("Um texto, quatro estilos", "fala", "Texto", "O prompt de sistema diz o estilo, e o mesmo aviso sai formal, informal, curto ou animado. Mostra como um SLM aprende a seguir instruções.", estilos),
     "metodos": ("Sete métodos, a mesma tabela", "comparar", "Tabela", "Árvore, floresta, árvores em sequência, Bayes, vizinhos, regressão e rede neural na mesma prova.", metodos),
     "preco": ("Estimar o preço de um imóvel", "linha", "Tabela", "Uma soma de pesos contra árvores que se corrigem. Quando vale a pena complicar?", preco),
     "previsoes": ("Seis jeitos de prever", "serie", "Série", "Da ideia mais simples à floresta, prevendo os mesmos dias.", previsoes),

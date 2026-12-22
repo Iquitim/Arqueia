@@ -40,6 +40,9 @@ P.guardar = (chave = null) => {
 function trocar(de, para) { if (!de.length) return false; ultimaChave = null; para.push(foto()); const f = de.pop(); P.nos = f.nos; P.fios = f.fios; if (!P.no(P.sel)) P.sel = null; P.selFio = null; return true; }
 P.desfazer = () => trocar(passado, futuro);
 P.refazer = () => trocar(futuro, passado);
+/* O desfazer de cada aba fica guardado enquanto ela está atrás das outras. */
+P.historia = () => ({ passado, futuro });
+P.lembrar = (h) => { ({ passado, futuro } = h); ultimaChave = null; };
 P.pode = () => ({ desfazer: passado.length > 0, refazer: futuro.length > 0 });
 
 /* ---------------------------------------------------------------- tamanhos e lugares */
@@ -86,26 +89,6 @@ P.abrir = (id, aberta) => {
 };
 function refazerEspaco(c, f) { const era = c.aberta; if (era) P.abrir(c.id, false); f(); if (era) P.abrir(c.id, true); }
 P.arrumar = (cap) => refazerEspaco(P.no(cap), () => P.arrumarDentro(cap));
-/* Blocos de fora em colunas, na ordem em que os dados andam. */
-P.arrumarTudo = () => {
-  P.guardar();
-  const abertas = P.capsulas().filter((c) => c.aberta).map((c) => c.id);
-  abertas.forEach((c) => P.abrir(c, false));
-  const topo = P.nos.filter((n) => !n.pai), nivel = {};
-  const prof = (id, v = new Set()) => { if (nivel[id] !== undefined) return nivel[id]; if (v.has(id)) return 0; v.add(id); const de = P.ligados(id); return (nivel[id] = de.length ? 1 + Math.max(...de.map((q) => prof(q.id, v))) : 0); };
-  topo.forEach((n) => prof(n.id));
-  const centro = {};
-  for (let c = 0, x = 0; c <= Math.max(0, ...Object.values(nivel)); c++) {
-    const aqui = topo.filter((n) => nivel[n.id] === c), alvo = (n) => { const de = P.ligados(n.id).map((q) => centro[q.id]); return de.length ? de.reduce((a, b) => a + b, 0) / de.length : n.y; };
-    aqui.sort((a, b) => alvo(a) - alvo(b));
-    const total = aqui.reduce((s, n) => s + P.tamanho(n).a + 34, 0);
-    let y = -total / 2;
-    for (const n of aqui) { n.x = x; n.y = Math.round(y); centro[n.id] = y + P.tamanho(n).a / 2; y += P.tamanho(n).a + 34; }
-    x += 310;
-  }
-  abertas.forEach((c) => P.abrir(c, true));
-};
-
 /* ---------------------------------------------------------------- criar */
 P.novo = novo;
 function novo(tipo, extra) { do conta++; while (P.no(`n${conta}`)); const n = { tipo, x: 0, y: 0, params: clone(cat.blocos[tipo].params), ...extra, id: extra?.id || `n${conta}` }; P.nos.push(n); return n; }
@@ -260,6 +243,6 @@ const RESUMOS = {
   ciclo: (p) => `a cada ${p.dias}`, semana: (p) => `a cada ${p.dias}`, media: (p) => `${p.janela} períodos`, suave: (p) => `corrige ${p.velocidade}%`, tendencia: (p) => `embalo ${p.embalo}%`, autorreg: (p) => `olha ${p.atras}`, floresta_serie: (p) => `${p.arvores} árvores`, provas: (p) => `rigor ${p.rigor}`, holtwinters: (p) => `ciclo de ${p.dias}`, arima: (p) => `(${p.atras}, ${p.diferenca ? 1 : 0}, ${p.erros})`, boosting_serie: (p) => `${p.rodadas} correções`, lebre: (p) => (p.dias > 1 ? `ciclo de ${p.dias}` : "sem ciclo"),
   escolher: (p) => (p.objetivo === "min" ? (p.minimo ? `gastar menos, meta de ${num(p.minimo)}` : "falta a meta") : `render mais, até ${num(p.limite)}`), dimensionar: (p) => `${p.recurso}, ${num(p.cada)} por vez`, distribuir: (p) => `em ${plural(p.pessoas, "parte", "partes")}`,
   filtrar: (p) => [p.condicoes.length && plural(p.condicoes.length, "condição", "condições"), p.ordenar && `por ${p.ordenar}`, p.quantos > 0 && `${p.quantos} primeiros`].filter(Boolean).join(", ") || "falta dizer o quê", calcular: (p) => (p.formula ? p.nome : "falta a conta"), resumir: (p, n) => `${opcao(n, "conta").toLowerCase()}${p.grupo ? ` por ${p.grupo}` : ""}`, regras: (p) => (p.regras.length ? plural(p.regras.length, "regra", "regras") : "faltam as regras"), pares: (p) => (p.a && p.b ? `${p.a} e ${p.b}` : "faltam os dois lados"),
-  condutor: (p, n) => { const q = P.nucleo(n.pai); return q ? `segue ${P.nomeDe(q)}` : "só regras"; }, llm: (p) => p.modelo || "escolha o modelo", memoria: (p) => plural(p.itens.length, "anotação", "anotações"), conhecimento: (p) => plural(p.fatos.length, "fato", "fatos"), mcp: (p) => (p.transporte === "programa" ? p.comando : p.endereco) || "falta configurar", a2a: (p) => p.endereco || "falta o endereço",
+  condutor: (p, n) => { const q = P.nucleo(n.pai); return q ? `segue ${P.nomeDe(q)}` : "só regras"; }, llm: (p, n) => (p.modelo ? cat.nomeLlm(n) : "escolha o modelo"), memoria: (p) => plural(p.itens.length, "anotação", "anotações"), conhecimento: (p) => plural(p.fatos.length, "fato", "fatos"), mcp: (p) => (p.transporte === "programa" ? p.comando : p.endereco) || "falta configurar", a2a: (p) => p.endereco || "falta o endereço",
 };
 P.resumo = (n) => RESUMOS[n.tipo]?.(n.params, n) ?? (P.nomeDe(n) === P.bloco(n).nome ? P.bloco(n).tecnico : P.bloco(n).nome);

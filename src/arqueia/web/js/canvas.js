@@ -1,10 +1,12 @@
 /* Canvas único: blocos, cápsulas que se abrem, ligações, arraste e zoom. */
-import { $, $$, esc, ic, avisar, semMovimento } from "./base.js";
+import { $, $$, duracao, esc, ic, avisar, num, semMovimento } from "./base.js";
 import { cat, P } from "./projeto.js";
 import { S, atual, selo, treinando } from "./estado.js";
+import { E } from "./preferencias.js";
+import { caminho, rotear } from "./fios.js";
 
 const v = { x: 40, y: 40, z: 1 };
-let tela, palco, camada, ocupado = false, mexeu = false, olhando = null, puxando = null, alvo = {};
+let tela, palco, camada, ocupado = false, mexeu = false, olhando = null, puxando = null, levando = null, alvo = {};
 export const C = {};
 /* As ações vêm de quem junta tudo, para o canvas não conhecer as outras partes. */
 export const A = {};
@@ -16,14 +18,23 @@ function curva([x1, y1], [x2, y2]) {
   const m = Math.abs(y2 - y1) > 50 ? (y1 + y2) / 2 : Math.max(y1, y2) + 56, s = m > y1 ? 1 : -1, t = y2 > m ? 1 : -1, r = Math.min(11, Math.abs(m - y1) / 2, Math.abs(y2 - m) / 2);
   return `M${x1} ${y1}h4q${r} 0 ${r} ${s * r}V${m - s * r}q0 ${s * r} ${-r} ${s * r}H${x2 - 4}q${-r} 0 ${-r} ${t * r}V${y2 - t * r}q0 ${t * r} ${r} ${t * r}H${x2}`;
 }
+/* Os fios retos de um lugar: o canvas, ou o interior de uma cápsula, medido a partir do canto dela.
+   Durante um arraste, os fios do bloco na mão ficam curvos, e os outros não saem do lugar. */
+function retos(pai) {
+  const c = pai && P.no(pai), dx = c ? c.x : 0, dy = c ? c.y : 0, meus = P.nos.filter((n) => (n.pai || null) === pai), ids = new Set(meus.map((n) => n.id)), xy = ([x, y]) => ({ x: Math.round(x - dx), y: Math.round(y - dy) });
+  const fs = P.fios.filter((f) => ids.has(f.de) && ids.has(f.para)).map((f) => ({ k: `${f.de}>${f.para}`, porta: f.de, a: xy(cx(P.no(f.de)).s), b: xy(cx(P.no(f.para)).e) }));
+  const bs = meus.map((n) => { const p = P.posicao(n), t = P.tamanho(n), [x, y] = [Math.round(p.x - dx), Math.round(p.y - dy)]; return { x1: x, y1: y, x2: x + t.l, y2: y + t.a }; }), r = rotear(pai || "", fs, bs, !levando || !ids.has(levando));
+  return (f) => { const pts = r[`${f.de}>${f.para}`]; return pts && levando !== f.de && levando !== f.para ? caminho(pts, dx, dy) : null; };
+}
 const cor = (n) => `var(--cat-${bloco(n).cat})`;
 function fios() {
   /* Fios de fora passam por trás das cápsulas; os de dentro, por cima. */
   const linhas = { fora: "", dentro: "" };
+  const lugares = {}, reto2 = (f, pai) => (E.fios === "retos" ? (lugares[pai || ""] ||= retos(pai || null))(f) : null);
   P.fios.forEach((f, i) => {
     const a = P.no(f.de), b = P.no(f.para);
     if (!a || !b || (a.pai && !P.no(a.pai).aberta)) return;
-    const d = curva(cx(a).s, cx(b).e), dentro = !!a.pai, viva = S.executando?.has(f.para) || treinando(dentro ? a.pai : f.para), nucleo = P.familia(b) === "agente" && P.nucleo(b.id) === a;
+    const d = reto2(f, a.pai) || curva(cx(a).s, cx(b).e), dentro = !!a.pai, viva = S.executando?.has(f.para) || treinando(dentro ? a.pai : f.para), nucleo = P.familia(b) === "agente" && P.nucleo(b.id) === a;
     linhas[dentro ? "dentro" : "fora"] += `<path class="fio-alvo" data-fio="${i}" d="${d}"/><path class="fio${P.selFio === i ? " sel" : ""}${viva ? " viva" : ""}${nucleo ? " nucleo" : ""}${alvo.fio === i ? " recebe" : ""}" style="--cor:${cor(a)}" d="${d}"/>`;
   });
   /* A entrada e a saída da cápsula aparecem ligadas às peças das pontas. */
@@ -56,17 +67,26 @@ function saida(n) {
   if (!decide && !r.falta) return `<div class="saida leve"><span>${esc(r.linha)}</span></div>`;
   return `<div class="saida${r.falta ? " falta" : ""}${S.velho ? " velha" : ""}" ${r.falta ? `data-dica="${esc(r.falta)}"` : S.velho ? 'data-dica="Algo mudou. Execute de novo."' : `data-dica="${esc(r.linha)}"`}>${ic(r.falta ? "aviso" : "seta")}<span>${esc(r.falta || r.linha)}</span></div>`;
 }
+/* Tempo e tamanho, para quem pediu em Exibir. Fica abaixo do bloco, e não muda o lugar de nada. */
+function etiqueta(n) {
+  if (n.pai || (!E.tempos && !E.parametros)) return "";
+  const ms = S.saidas[n.id]?.ms, m = P.familia(n) === "texto" && !treinando(n.id) ? atual(n.id)?.medidas : null, l = [];
+  if (E.tempos && ms !== undefined && ms !== null) l.push(ms < 1 ? "menos de 1 ms" : ms < 1000 ? `${num(ms, 0)} ms` : `${num(ms / 1000, 1)} s`);
+  if (E.tempos && m) l.push(`treino: ${duracao(m.segundos)}`);
+  if (E.parametros && m) l.push(`${num(m.parametros, 0)} parâmetros`);
+  return l.length ? `<small class="etiqueta">${l.join(" · ")}</small>` : "";
+}
 function capsula(n, pos, t) {
   const b = bloco(n), base = `data-no="${n.id}" tabindex="0" role="group" aria-label="${esc(P.nomeDe(n))}, ${b.nome}" style="--cor:${cor(n)};left:${pos.x}px;top:${pos.y}px;width:${t.l}px;height:${t.a}px"`;
   const cls = `${P.sel === n.id ? " sel" : ""}${selo(n.id)[1] === "! Ajustar" ? " erro" : ""}${S.executando?.has(n.id) ? " pulsa" : ""}${alvo.cap === n.id ? " recebe" : ""}`;
-  if (!n.aberta) return `<div class="bloco cap${cls}" ${base}>${portas(n)}<span class="chapa">${ic(b.icone)}</span><div class="texto"><b>${esc(P.nomeDe(n))}</b><div class="cap-metrica" data-metrica="${n.id}">${metrica(n)}</div>${saida(n)}<div class="linha-cap"><span data-selo="${n.id}">${seloDe(n)}</span><span class="botoes-cap">${P.familia(n) !== "agente" && atual(n.id) ? `<button class="abrir so" data-explorar="${n.id}" aria-label="Explorar" data-dica="Ver como ele pensa">${ic("dentro")}</button>` : ""}<button class="abrir" data-abrir="${n.id}" data-dica="Abrir e mudar por dentro">${ic("ajustar")}Abrir</button></span></div></div>${lixeira(n)}</div>`;
+  if (!n.aberta) return `<div class="bloco cap${cls}" ${base}>${portas(n)}<span class="chapa">${ic(b.icone)}</span><div class="texto"><b>${esc(P.nomeDe(n))}</b><div class="cap-metrica" data-metrica="${n.id}">${metrica(n)}</div>${saida(n)}<div class="linha-cap"><span data-selo="${n.id}">${seloDe(n)}</span><span class="botoes-cap">${P.familia(n) !== "agente" && atual(n.id) ? `<button class="abrir so" data-explorar="${n.id}" aria-label="Explorar" data-dica="Ver como ele pensa">${ic("dentro")}</button>` : ""}<button class="abrir" data-abrir="${n.id}" data-dica="Abrir e mudar por dentro">${ic("ajustar")}Abrir</button></span></div></div>${etiqueta(n)}${lixeira(n)}</div>`;
   return `<div class="capsula${cls}" ${base}><header><span class="chapa">${ic(b.icone)}</span><b>${esc(P.nomeDe(n))}</b><span data-selo="${n.id}">${seloDe(n)}</span><div class="cap-metrica" data-metrica="${n.id}">${metrica(n)}</div><span class="vao"></span>
-    ${P.familia(n) === "agente" ? "" : `${atual(n.id) ? `<button class="mini" data-explorar="${n.id}">${ic("dentro")}Explorar</button>` : ""}${treinando(n.id) || S.sit[n.id]?.salva ? "" : `<button class="mini" data-treinar="${n.id}">${ic(P.familia(n) === "texto" ? "tocar" : "certo")}${P.familia(n) === "texto" ? "Treinar" : "Salvar versão"}</button>`}`}<button class="mini so" data-arrumar="${n.id}" aria-label="Organizar as peças" data-dica="Organizar as peças">${ic("arrumar")}</button><button class="mini so" data-abrir="${n.id}" aria-label="Recolher" data-dica="Recolher">${ic("abre")}</button></header>${lixeira(n)}</div>${`<i class="porta-cap" style="left:${pos.x - 8}px;top:${pos.y + 19}px" data-entra="${n.id}"></i><i class="porta-cap sai" style="left:${pos.x + t.l - 8}px;top:${pos.y + 19}px" data-sai="${n.id}" data-dica="Arraste até um bloco para ele usar este modelo"></i>`}`;
+    ${P.familia(n) === "agente" ? "" : `${atual(n.id) ? `<button class="mini" data-explorar="${n.id}">${ic("dentro")}Explorar</button>` : ""}${treinando(n.id) || S.sit[n.id]?.salva ? "" : `<button class="mini" data-treinar="${n.id}">${ic(P.familia(n) === "texto" ? "tocar" : "certo")}${P.familia(n) === "texto" ? "Treinar" : "Salvar versão"}</button>`}`}<button class="mini so" data-arrumar="${n.id}" aria-label="Organizar as peças" data-dica="Organizar as peças">${ic("arrumar")}</button><button class="mini so" data-abrir="${n.id}" aria-label="Recolher" data-dica="Recolher">${ic("abre")}</button></header>${etiqueta(n)}${lixeira(n)}</div>${`<i class="porta-cap" style="left:${pos.x - 8}px;top:${pos.y + 19}px" data-entra="${n.id}"></i><i class="porta-cap sai" style="left:${pos.x + t.l - 8}px;top:${pos.y + 19}px" data-sai="${n.id}" data-dica="Arraste até um bloco para ele usar este modelo"></i>`}`;
 }
 function comum(n, pos, t, usados, ruins) {
   const b = bloco(n), cls = `${n.pai ? " peca" : ""}${""}${P.sel === n.id ? " sel" : ""}${ruins.has(n.id) ? " erro" : ""}${S.executando?.has(n.id) ? " pulsa" : ""}${usados && !usados.has(n.id) ? " solta" : ""}`;
   const sub = P.resumo(n), s1 = n.pai ? "" : saida(n);
-  return `<div class="bloco${cls}" data-no="${n.id}" tabindex="0" role="group" aria-label="${esc(P.nomeDe(n))}" style="--cor:${cor(n)};left:${pos.x}px;top:${pos.y}px;width:${t.l}px;height:${t.a}px" ${usados && !usados.has(n.id) ? 'data-dica="Fora do caminho: não faz parte do modelo"' : ""}>${portas(n)}<span class="chapa">${ic(b.icone)}</span><div class="texto"><b>${esc(P.nomeDe(n))}</b>${sub && !(s1 && !P.comSaida(n)) ? `<small>${esc(sub)}</small>` : ""}${s1}</div>${"arquivo" in n.params && n.params.arquivo ? `<button class="mini so" data-dados="${n.id}" aria-label="Abrir dados" data-dica="Abrir dados: ver tudo e editar">${ic("planilha")}</button>` : ""}${lixeira(n)}</div>`;
+  return `<div class="bloco${cls}" data-no="${n.id}" tabindex="0" role="group" aria-label="${esc(P.nomeDe(n))}" style="--cor:${cor(n)};left:${pos.x}px;top:${pos.y}px;width:${t.l}px;height:${t.a}px" ${usados && !usados.has(n.id) ? 'data-dica="Fora do caminho: não faz parte do modelo"' : ""}>${portas(n)}<span class="chapa">${ic(b.icone)}</span><div class="texto"><b>${esc(P.nomeDe(n))}</b>${sub && !(s1 && !P.comSaida(n)) ? `<small>${esc(sub)}</small>` : ""}${s1}</div>${"arquivo" in n.params && n.params.arquivo ? `<button class="mini so" data-dados="${n.id}" aria-label="Abrir dados" data-dica="Abrir dados: ver tudo e editar">${ic("planilha")}</button>` : ""}${etiqueta(n)}${lixeira(n)}</div>`;
 }
 C.desenhar = () => {
   const foco = document.activeElement?.dataset?.no;
@@ -115,8 +135,9 @@ C.mostrar = (id) => {
 /* Miniatura do canvas inteiro, com a parte visível marcada. */
 function mapa() {
   const m = $(".minimapa", tela), ns = P.nos.filter((n) => !n.pai);
-  m.classList.toggle("oculto", ns.length < 5);
-  if (ns.length < 5) return;
+  const some = E.minimapa === "nunca" || !ns.length || (E.minimapa === "auto" && ns.length < 5);
+  m.classList.toggle("oculto", some); m.classList.toggle("sempre", E.minimapa === "sempre"); tela.classList.toggle("sem-grade", !E.grade);
+  if (some) return;
   const cs = ns.map((n) => ({ n, ...P.posicao(n), ...P.tamanho(n) })), x0 = Math.min(...cs.map((c) => c.x)) - 60, y0 = Math.min(...cs.map((c) => c.y)) - 60, L = Math.max(...cs.map((c) => c.x + c.l)) + 60 - x0, H = Math.max(...cs.map((c) => c.y + c.a)) + 60 - y0, k = Math.min(150 / L, 92 / H);
   m.escala = { k, x: x0, y: y0 };
   m.setAttribute("width", L * k); m.setAttribute("height", H * k);
@@ -193,12 +214,12 @@ function apertar(e) {
   } else if (noEl) {
     const n = P.no(noEl.dataset.no), ix = n.x, iy = n.y;
     anda = (ev) => {
-      if (!andou) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return; andou = true; P.guardar(); }
+      if (!andou) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return; andou = true; levando = n.id; P.guardar(); }
       n.x = ix + (ev.clientX - x0) / v.z; n.y = iy + (ev.clientY - y0) / v.z;
       if (n.pai) { n.x = Math.max(12, n.x); n.y = Math.max(58, n.y); }
       C.desenhar();
     };
-    solta = () => { if (!andou) { P.sel = n.id; P.selFio = null; avisar("selecao", true); } else { n.x = Math.round(n.x); n.y = Math.round(n.y); C.desenhar(); A.mudou(true); } };
+    solta = () => { levando = null; if (!andou) { P.sel = n.id; P.selFio = null; avisar("selecao", true); } else { n.x = Math.round(n.x); n.y = Math.round(n.y); C.desenhar(); A.mudou(true); } };
   } else {
     const ix = v.x, iy = v.y;
     tela.classList.add("arrastando");

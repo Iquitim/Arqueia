@@ -17,7 +17,7 @@ await noBloco("textos"); ok("textos: o começo", (await abas()) === "Dados" && (
 await noBloco("cap_tabela"); await ate(`document.querySelector(".d-corpo .ex-prova")`); ok("modelo de tabela: desempenho e versões", (await abas()) === "Desempenho,Versões" && (await corpo()).includes("prova final"), await abas()); await foto("f3-desempenho");
 await noBloco("cap_serie"); await ate(`document.querySelector(".d-corpo .ex-prova svg")`); ok("previsão: o trecho da prova", (await abas()) === "Desempenho,Versões" && (await js(`!!document.querySelector(".d-corpo .ex-prova svg")`)));
 await noBloco("escolher"); ok("decisão: só o resultado dela", (await abas()) === "Resultado" && (await js(`document.querySelectorAll(".quadro section").length`)) === 1, await abas()); await foto("f4-bloco");
-await noBloco("cap_agente"); ok("agente: só a conversa", (await abas()) === "Conversa" && (await js(`!!document.querySelector("#fala")`)), await abas());
+await noBloco("cap_agente"); ok("agente: conversa e avaliações", (await abas()) === "Conversa,Avaliações" && (await js(`!!document.querySelector("#fala")`)), await abas());
 
 /* SLM */
 const slm = await noBloco("cap_texto"); await ate(`document.querySelector(".gerar")`);
@@ -40,7 +40,7 @@ await clica("[data-geral]"); await espera(200); ok("ver o projeto inteiro solta 
 
 /* peça vale pelo modelo dela */
 await com(`const c=P.nos.find(n=>n.tipo==="cap_texto").id;A.ir(P.filhos(c).find(n=>n.tipo==="embedding").id)`); await espera(500); ok("peça mostra o modelo dela", (await abas()) === "Gerar,Treino,Versões"); await foto("f7-peca");
-await com(`A.ir(P.nos.find(n=>n.tipo==="condutor").id)`); await espera(500); ok("peça do agente mostra a conversa", (await abas()) === "Conversa"); await foto("f8-agente");
+await com(`A.ir(P.nos.find(n=>n.tipo==="condutor").id)`); await espera(500); ok("peça do agente mostra a conversa", (await abas()) === "Conversa,Avaliações"); await foto("f8-agente");
 
 /* espaço vetorial */
 await t.explorar(slm); await clica('[data-ex="espaco"]'); await ate(`document.querySelector(".esp-viz")`); await espera(600);

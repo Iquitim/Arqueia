@@ -15,13 +15,12 @@ from arqueia import __version__
 from arqueia.agente.rede import ollama_modelos
 from arqueia.api.comum import Lab, baixar
 from arqueia.config import guardar_tema
+from arqueia.dominio import entradas, receita
 from arqueia.dominio.blocos import catalogo
 from arqueia.dominio.grafo import Grafo
 from arqueia.erros import ErroArqueia
 from arqueia.exemplos import galeria
-from arqueia.familias.texto.decidir import OMITE
-from arqueia.familias.texto.treino import RECEITA
-from arqueia.servico import entrada
+from arqueia.servico import conferencia, entrada
 
 rotas = APIRouter()
 MAX_ENVIO = 320 * 1024 * 1024
@@ -36,6 +35,10 @@ class Nome(BaseModel):
     nome: str = Field(min_length=1, max_length=200)
 
 
+class Abas(BaseModel):
+    ids: list[str] = Field(max_length=200)
+
+
 @rotas.get("/saude")
 def saude(lab: Lab) -> dict[str, Any]:
     return {"versao": __version__, "portatil": lab.pastas.portatil, "pasta": str(lab.pastas.raiz)}
@@ -43,13 +46,19 @@ def saude(lab: Lab) -> dict[str, Any]:
 
 @rotas.get("/catalogo")
 def _catalogo() -> dict[str, Any]:
-    return {**catalogo(), "receita": {**RECEITA, "omite": OMITE}, "exemplos": galeria.lista(), "versao": __version__, "lebre": version("lebre")}
+    return {**catalogo(), "receita": receita.descrever(), "entradas": entradas.descrever(), "exemplos": galeria.lista(), "versao": __version__, "lebre": version("lebre")}
 
 
 @rotas.put("/tema/{qual}")
 def tema(lab: Lab, qual: Literal["claro", "escuro"]) -> dict[str, bool]:
     """A janela lê isto antes de a tela existir, para já abrir na cor certa."""
     guardar_tema(lab.pastas, qual)
+    return {"ok": True}
+
+
+@rotas.put("/abas")
+def abas(lab: Lab, a: Abas) -> dict[str, bool]:
+    lab.abas = a.ids
     return {"ok": True}
 
 
@@ -123,10 +132,17 @@ def trazer(lab: Lab, pid: str, tipo: str, arquivos: list[UploadFile], lado: int 
 
 
 @rotas.post("/projetos/{pid}/dados/exemplo")
-def dado_de_exemplo(lab: Lab, pid: str, qual: Literal["texto", "imagem", "som", "video"]) -> dict[str, Any]:
+def dado_de_exemplo(lab: Lab, pid: str, qual: Literal["texto", "instrucao", "imagem", "som", "video"]) -> dict[str, Any]:
     """Dados prontos, para experimentar um SLM antes de ter os seus."""
     tipo, nome, rotulo = galeria.dado_pronto(lab, pid, qual)
     return {"arquivo": nome, "previa": entrada.previa(lab.dep, pid, tipo, nome), "nome": rotulo}
+
+
+@rotas.get("/modelos-de-dados/{qual}")
+def modelo_de_dados(qual: str) -> Response:
+    """Um arquivo para preencher, no formato que a Arqueia espera."""
+    nome, dado = conferencia.modelo(qual)
+    return baixar(dado, nome, "application/octet-stream")
 
 
 @rotas.get("/projetos/{pid}/dados/{nome}")

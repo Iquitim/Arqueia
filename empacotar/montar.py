@@ -18,6 +18,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 AQUI, DIST, BUILD = RAIZ / "empacotar", RAIZ / "dist", RAIZ / "build"
+TERCEIROS = RAIZ / "terceiros"
 sys.path.insert(0, str(RAIZ / "src"))
 sys.path.insert(0, str(AQUI))
 
@@ -70,7 +71,18 @@ def licencas(destino: Path) -> None:
     py = Path(sys.base_prefix) / "LICENSE.txt"
     if py.is_file():
         partes.append(f"\n{'=' * 78}\nPython {sys.version.split()[0]}\n{'=' * 78}\n" + py.read_text(encoding="utf-8", errors="replace"))
+    for nome, f in (("llama.cpp, o motor dos modelos abertos: MIT", "motor/LICENSE-llama.cpp"), ("LLVM OpenMP: Apache 2.0 com exceção LLVM", "motor/LICENSE-LLVM-OpenMP")):
+        partes.append(f"\n{'=' * 78}\n{nome}\n{'=' * 78}\n" + (TERCEIROS / f).read_text(encoding="utf-8", errors="replace"))
     destino.write_text("\n".join(partes), encoding="utf-8")
+
+
+def motor() -> None:
+    """O motor dos modelos abertos não fica no repositório. Vem da origem, com a soma conferida."""
+    if not all((TERCEIROS / f).is_file() for f in ("motor/llama-server.exe", "conversor/convert_lora_to_gguf.py")):
+        fase("Motor dos modelos abertos")
+        subprocess.run([sys.executable, str(RAIZ / "ferramentas/buscar_motor.py")], check=True)
+    for lixo in TERCEIROS.rglob("__pycache__"):
+        shutil.rmtree(lixo)
 
 
 def programa() -> Path:
@@ -140,6 +152,7 @@ def main() -> None:
     DIST.mkdir(exist_ok=True)
     imagens.gerar()
     versao_do_exe()
+    motor()
     app = programa()
     conferir(app)
     zipado = portatil(app)

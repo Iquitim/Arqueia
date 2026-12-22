@@ -1,5 +1,6 @@
 /* Ícones de traço, todos no mesmo quadro de 24 por 24. */
 export const icones = {
+  estrela: "M12 4l2.5 5.2 5.7.8-4.1 4 1 5.7L12 17l-5.1 2.7 1-5.7-4.1-4 5.7-.8z", chip: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", globo: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M3 12h18M12 3c4 4 4 14 0 18M12 3c-4 4-4 14 0 18", codigo: "M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14",
   filtro: "M4 5h16l-6 8v6l-4-2v-4z", conta: "M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01", caminhos: "M12 3v6M12 9l-7 6v5M12 9l7 6v5M9 3h6M12 9v11", pares: "M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 7l8 10M8 17l8-10", quantos: "M5 20h4v-5H5zM10 20h4V10h-4zM15 20h4V5h-4zM4 9l4-4 3 2", salvar: "M5 4h11l4 4v12H5zM8 4v5h7V4M8 20v-6h8v6",
   texto: "M5 4h14M5 9h14M5 14h9M5 19h6", token: "M4 7h6v10H4zM14 7h6v4h-6zM14 14h6v3h-6z", emb: "M4 18 9 8l4 6 3-5 4 9",
   atencao: "M5 6h.01M5 12h.01M5 18h.01M19 12h.01M7 6l10 5M7 12h10M7 18l10-5", recorrente: "M17 4l3 3-3 3M20 7H9a5 5 0 0 0 0 10h7",
@@ -17,5 +18,6 @@ export const icones = {
   desfazer: "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3", refazer: "M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3", mais: "M12 5v14M5 12h14", menos: "M5 12h14", ajustar: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", foco: "M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5",
   novo: "M6 3h8l5 5v13H6zM14 3v5h5", seta: "M9 5l7 7-7 7", anterior: "M15 5l-7 7 7 7", fechar: "M6 6l12 12M18 6L6 18", dentro: "M12 5C6 5 3 12 3 12s3 7 9 7 9-7 9-7-3-7-9-7M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6", arrumar: "M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z",
   abre: "M6 15l6-6 6 6", desce: "M6 9l6 6 6-6", pega: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01", baixar: "M12 4v11M7 11l5 5 5-5M5 20h14", subir: "M12 16V5M7 9l5-5 5 5M5 20h14", lixo: "M5 7h14M10 4h4M7 7l1 13h8l1-13M10 11v5M14 11v5", copiar: "M9 9h11v11H9zM5 15H4V4h11v1",
+  gostei: "M7 11v9H4v-9zM7 11l4-8c2 0 3 1 3 3l-1 4h6c1 0 2 1 2 2l-2 7c0 1-1 1-2 1H7", naogostei: "M7 13V4H4v9zM7 13l4 8c2 0 3-1 3-3l-1-4h6c1 0 2-1 2-2l-2-7c0-1-1-1-2-1H7",
   certo: "M5 12l5 5 9-10", aviso: "M12 4l9 16H3zM12 10v4M12 17h.01", pasta: "M3 6h6l2 3h10v10H3z", painel_e: "M4 5h16v14H4zM9 5v14", painel_d: "M4 5h16v14H4zM15 5v14", painel_b: "M4 5h16v14H4zM4 14h16", janela: "M4 5h16v14H4zM4 9h16", som: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6",
 };

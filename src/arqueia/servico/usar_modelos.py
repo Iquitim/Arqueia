@@ -69,9 +69,9 @@ def continuar(m: Pronto, comeco: str, tamanho: int, temperatura: float = 0.0, se
         raise ErroArqueia(f"{m.nome} aprendeu com imagens ou sons, e não escreve textos.")
     if m.decisoes:
         raise ErroArqueia(f"{m.nome} aprendeu a decidir, e não escreve textos.")
-    ids = m.dic.codificar(comeco)
-    if not ids:
+    if not comeco.strip():
         raise ErroArqueia("Escreva ao menos uma palavra para o modelo continuar.")
+    ids = m.dic.codificar(m.entrada(comeco))
     with m.trava:
         saiu = m.rede.escrever(ids, tamanho, Amostragem(temperatura), semente, parar=m.dic.indice.get("\n"))
     return m.dic.juntar(ids[-1:] + saiu)[len(m.dic.juntar(ids[-1:])) :].strip()

@@ -3,10 +3,12 @@
 import io
 import json
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
 
+from arqueia.armazenamento import arquivos as aq
 from arqueia.armazenamento.projetos import Deposito
 from arqueia.dominio.grafo import Grafo, No
 from arqueia.erros import ErroArqueia, NaoAchado
@@ -81,3 +83,10 @@ def test_versao_em_uso_nao_se_apaga_e_projeto_estragado_nao_derruba_a_lista(dep,
         dep.apagar_versao(p, "c", 1)
     (tmp_path / "projetos" / p / "projeto.json").write_text("{", encoding="utf-8")
     assert dep.listar()[0]["estragado"]
+
+
+def test_gravacoes_ao_mesmo_tempo_nao_se_atrapalham(tmp_path):
+    d = tmp_path / "x.json"
+    with ThreadPoolExecutor(8) as e:
+        list(e.map(lambda i: aq.gravar_json(d, {"i": i, "t": "a" * 5000}), range(120)))
+    assert aq.ler_json(d)["t"] == "a" * 5000 and [p.name for p in tmp_path.iterdir()] == ["x.json"]

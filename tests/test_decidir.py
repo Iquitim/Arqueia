@@ -20,6 +20,7 @@ from arqueia.exportar.pacote import montar
 from arqueia.familias.texto import decidir as dc
 from arqueia.familias.texto import treino as tr
 from arqueia.familias.texto.modelo import ModeloTexto, herdar
+from arqueia.servico.avaliacoes import acrescentar
 from test_agente import central, falar  # noqa: F401 (central é uma preparação do pytest)
 
 # Escritas depois de o modelo estar pronto, e não usadas para ajustá-lo.
@@ -61,7 +62,7 @@ def test_agente_decide_com_o_slm_e_mostra_as_chances(lab, central):  # noqa: F81
     assert itens[-1]["fonte"] == "Rota do dia" and "Conversar" in itens[-1]["opcoes"]
 
 
-def test_na_duvida_pergunta_e_a_escolha_vira_exemplo(lab, central):  # noqa: F811
+def test_na_duvida_pergunta_e_a_escolha_vira_avaliacao(lab, central):  # noqa: F811
     pid, cap = central
     itens, _ = falar(lab, pid, cap, "blá xyz qwerty")
     fim = itens[-1]
@@ -70,23 +71,24 @@ def test_na_duvida_pergunta_e_a_escolha_vira_exemplo(lab, central):  # noqa: F81
         lab.agente.escolher(pid, lab.grafo(pid), cap, fim["i"], "Outra coisa")
     n, _ = decisor(lab, pid)
     antes = lab.grafo(pid).fonte(n.id).params["arquivo"]
-    lab.agente.escolher(pid, lab.grafo(pid), cap, fim["i"], "Rota do dia")
+    marca = lab.agente.escolher(pid, lab.grafo(pid), cap, fim["i"], "Rota do dia")
+    assert marca["certo_bloco"] == "Rota do dia"  # a tela só busca falas novas: a marca da antiga vem aqui
     while lab.agente.ver(pid, cap)["estado"] != "livre":
         time.sleep(0.02)
     novos = lab.agente.ver(pid, cap, fim["i"])["itens"]
-    assert novos[-1]["fonte"] == "Rota do dia" and any(i.get("mudou") for i in novos)
-    g = lab.grafo(pid)
-    assert g.fonte(n.id).params["arquivo"] != antes
-    assert ("blá xyz qwerty", "Rota do dia", dc.CORRECAO) in dc.linhas(lab.modelos.tabela(pid, g.fonte(n.id)))
+    assert novos[-1]["fonte"] == "Rota do dia" and any(i["quem"] == "guardou" for i in novos)
+    assert lab.grafo(pid).fonte(n.id).params["arquivo"] == antes  # nada entra no treino sem a pessoa pedir
+    (a,) = lab.avaliacoes.lista(pid, cap)
+    assert (a["pedido"], a["certo"], a["gostou"], a["usado"]) == ("blá xyz qwerty", "Rota do dia", False, False)
 
 
 def test_correcao_e_aprendida(lab, central, tmp_path):  # noqa: F811
     n, m = decisor(lab, central[0])
     t = lab.modelos.tabela(central[0], lab.grafo(central[0]).fonte(n.id))
     pedido = "cadê o pessoal da logística"
-    novo = exemplos.corrigir(t, pedido, "Entregadores")
+    novo = acrescentar(t, [(pedido, "Entregadores", dc.CORRECAO)])
     c, d, partes = dc.corpus(dc.linhas(novo), "palavra", 900, 24)
-    assert sum(l[2] == dc.CORRECAO for l in partes[0]) == dc.PESO_CORRECAO and not any(l[2] == dc.CORRECAO for p in partes[1:] for l in p)
+    assert sum(l[2] == dc.CORRECAO for l in partes[0]) == dc.PESOS[dc.CORRECAO] and not any(l[2] == dc.CORRECAO for p in partes[1:] for l in p)
     rede, e = ModeloTexto(m.modelo["pecas"], c.vocab, 24, 1), tr.Estado()
     for _ in tr.treinar(rede, c, 200, 32, 0.003, 1, e):
         pass

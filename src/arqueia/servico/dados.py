@@ -12,14 +12,15 @@ import numpy as np
 
 from arqueia.armazenamento import arquivos as aq
 from arqueia.armazenamento.projetos import Deposito
+from arqueia.dominio.entradas import MAX_CELULA, MAX_CELULA_TEXTO, MAX_TIPOS, MIN_EXEMPLOS, MIN_LETRAS
 from arqueia.dominio.tabela import MAX_COLUNAS, MAX_LINHAS, Tabela, ler_data, ler_numero, valor
 from arqueia.erros import ErroArqueia
 from arqueia.familias.midia import pedacos as md
 from arqueia.familias.texto import decidir as dc
+from arqueia.familias.texto import instrucoes as it
 from arqueia.servico.entrada import MAX_TEXTO, guardar_midia, guardar_tabela
 
 LINHAS_POR_VEZ, MIDIAS_POR_VEZ, LETRAS_POR_PARTE = 400, 60, 200_000
-MAX_CELULA, MIN_LETRAS, MIN_EXEMPLOS = 200, 500, 20
 TIPOS = {"numero": "um número", "data": "uma data, como 25/12/2026", "tipo": "um texto"}
 
 
@@ -59,7 +60,7 @@ def linhas(t: Tabela, ini: int, n: int, ordem: str = "", desce: bool = False, bu
     return {"total": total, "todas": t.n, "nomes": t.nomes, "tipos": t.tipos, "ini": ini, "quais": parte, "linhas": [[valor(t.col[c][i]) for c in t.nomes] for i in parte]}
 
 
-def ler_celula(texto: Any, tipo: str) -> Any:
+def ler_celula(texto: Any, tipo: str, limite: int = MAX_CELULA) -> Any:
     """O que a pessoa escreveu, no tipo da coluna. Vazio é aceito em todas."""
     s = "" if texto is None else str(texto).strip()
     if tipo == "numero":
@@ -74,8 +75,8 @@ def ler_celula(texto: Any, tipo: str) -> Any:
         if s and d is None:
             raise ErroArqueia(f"“{s[:40]}” não é uma data. Escreva como 25/12/2026 ou deixe vazio.")
         return d.isoformat() if d else ""
-    if len(s) > MAX_CELULA:
-        raise ErroArqueia(f"O texto tem {len(s)} letras. Cada célula guarda até {MAX_CELULA}.")
+    if len(s) > limite:
+        raise ErroArqueia(f"O texto tem {len(s)} letras. Cada célula guarda até {limite}.")
     return s
 
 
@@ -96,7 +97,7 @@ def _converter(v: np.ndarray, de: str, para: str, nome: str) -> np.ndarray:
     return np.array(out, np.float64 if para == "numero" else str)
 
 
-def mudar_tabela(t: Tabela, m: dict[str, Any]) -> Tabela:
+def mudar_tabela(t: Tabela, m: dict[str, Any], limite: int = MAX_CELULA) -> Tabela:
     """``m``: ``colunas`` (como ficam: de onde vêm, nome e tipo), ``celulas`` [linha, coluna, valor], ``apagar`` e ``novas`` (linhas do fim).
 
     Nas células, a linha é a da tabela guardada, ou ``n + k`` para a k-ésima linha nova. A coluna é a posição em ``colunas``.
@@ -139,7 +140,7 @@ def mudar_tabela(t: Tabela, m: dict[str, Any]) -> Tabela:
         for i, q in mudou:
             if fica[i]:
                 try:
-                    v[i] = ler_celula(q, tipo)
+                    v[i] = ler_celula(q, tipo, limite)
                 except ErroArqueia as e:
                     raise ErroArqueia(f"Coluna {nome}: {e.mensagem}") from e
         v = v[fica]
@@ -230,8 +231,8 @@ def mudar_midia(desc: dict[str, Any], seq: np.ndarray, m: dict[str, Any]) -> tup
         raise ErroArqueia(f"Ficariam {int(fica.sum())} exemplos. São precisos ao menos {MIN_EXEMPLOS}.")
     nome = [n for n, f in zip(nome, fica, strict=True) if f]
     rotulos = [r for r in desc["rotulos"] if r in nome] + sorted(set(nome) - set(desc["rotulos"]))
-    if len(rotulos) > 40:
-        raise ErroArqueia("São no máximo 40 tipos.")
+    if len(rotulos) > MAX_TIPOS:
+        raise ErroArqueia(f"São no máximo {MAX_TIPOS} tipos.")
     seq = seq[fica]
     seq[:, 0] = [k + rotulos.index(n) for n in nome]
     return {**desc, "rotulos": rotulos, "exemplos": len(seq), "ruins": 0}, seq
@@ -243,7 +244,16 @@ def _midia(dep: Deposito, pid: str, nome: str) -> tuple[dict[str, Any], np.ndarr
     return json.loads(str(d["desc"])), d["seq"]
 
 
+def limite_de(tipo: str) -> int:
+    return MAX_CELULA_TEXTO if tipo == "textos" else MAX_CELULA
+
+
 def salvar(dep: Deposito, pid: str, tipo: str, nome: str, m: dict[str, Any]) -> str:
+    if tipo == "textos" and nome.endswith(".npz"):
+        t = mudar_tabela(Tabela.ler(dep.dado(pid, nome)), m, limite_de(tipo))
+        if (n := len("\n".join(map(it.em_texto, it.linhas(t))))) < MIN_LETRAS:
+            raise ErroArqueia(f"O texto ficaria com {n} letras. São precisas ao menos {MIN_LETRAS}.")
+        return guardar_tabela(dep, pid, t)
     if tipo in ("tabela", "serie", "decisoes"):
         t = mudar_tabela(Tabela.ler(dep.dado(pid, nome)), m)
         if tipo == "decisoes":

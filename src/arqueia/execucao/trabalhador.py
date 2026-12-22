@@ -15,10 +15,12 @@ from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia
 from arqueia.familias.midia import pedacos as md
 from arqueia.familias.texto import decidir as dc
+from arqueia.familias.texto import instrucoes as it
 from arqueia.familias.texto import treino as tr
 from arqueia.familias.texto.amostragem import Amostragem
 from arqueia.familias.texto.modelo import ModeloTexto, herdar
 from arqueia.familias.texto.pedacos import QUEBRA, Dicionario
+from arqueia.familias.texto.receita import Receita
 
 GUARDAR_CADA_S = 15.0
 _CONJUNTOS = ("m1", "m2", "melhor")
@@ -31,8 +33,16 @@ class Preparo:
         self.midia: dict[str, Any] | None = None
         self.decisoes: dict[str, Any] | None = None
         self.partes: tuple[list[Any], ...] = ()
+        self.instrucoes: list[it.Linha] = []
+        self.novas: list[it.Linha] = []  # as que ele não estudou
         self.separador = cfg.get("separador", "")
         self.base, self.pesos = _ler_base(cfg.get("base"))
+        self._ler_dados(cfg)
+        self.receita = Receita.de(cfg["params"])
+        if (q := cfg["params"].get("omite")) is not None and not self.midia:
+            self.corpus = replace(self.corpus, omite=q / 100)
+
+    def _ler_dados(self, cfg: dict[str, Any]) -> None:
         p, arq = cfg["pedacos"], Path(cfg["arquivo"])
         if cfg["fonte"] == "midia":
             d = aq.desempacotar(arq.read_bytes())
@@ -48,7 +58,11 @@ class Preparo:
             self.corpus, self.decisoes, self.partes = dc.corpus(dc.linhas(Tabela.ler(arq)), p["modo"], int(p["vocabulario"]), self.contexto, self.base)
             return
         dic = Dicionario.ler(self.base["dicionario"]) if self.base else None
-        self.corpus = tr.corpus_de_texto(arq.read_text(encoding="utf-8"), p["modo"], int(p["vocabulario"]), self.contexto, dic)
+        texto, self.instrucoes = it.ler(arq)
+        if self.instrucoes:
+            fora = set(tr.dividir_texto(texto)[2].split("\n"))
+            self.novas = [l for l in self.instrucoes if it.em_texto(l) in fora]
+        self.corpus = tr.corpus_de_texto(texto, p["modo"], int(p["vocabulario"]), self.contexto, dic)
 
 
     def partida(self, pecas: list[dict[str, Any]]) -> dict[str, np.ndarray] | None:
@@ -154,7 +168,7 @@ def _rodar(cfg: dict[str, Any], canal: Any, parar: Any) -> None:
     canal.send(("inicio", {"parametros": m.parametros, "basico": basico, "passo": estado.passo, "curva_estudo": estado.curva_estudo, "curva_prova": estado.curva_prova, "escritos": estado.escritos, "comeco": None if desc else corpus.dic.juntar(ini), "midia": desc}))  # type: ignore[union-attr]
     guardou = enviou = time.monotonic()
     fila: list[Any] = []
-    for tipo, dado in tr.treinar(m, corpus, int(par["passos"]), int(par["lote"]), par["taxa"] / 1000, int(par["semente"]), estado, parar.is_set, escreve):
+    for tipo, dado in tr.treinar(m, corpus, int(par["passos"]), int(par["lote"]), par["taxa"] / 1000, int(par["semente"]), estado, parar.is_set, escreve, pr.receita):
         agora = time.monotonic()
         if tipo == "passo":
             fila.append([dado["passo"], dado["erro"]])
@@ -182,11 +196,11 @@ def _concluir(cfg: dict[str, Any], canal: Any, m: ModeloTexto, pr: Preparo, e: t
     pratica = dc.prova(m, c.dic, pr.decisoes, pr.partes[2]) if pr.decisoes and c.dic else prova_pratica(m, c, pr.separador)
     medidas = {
         "acerto": 100 * aj.acerto, "erro": aj.erro, "final": 100 * fi.acerto, "basico": 100 * basico[1], "erro_basico": basico[0], "parametros": m.parametros, "segundos": round(e.segundos, 2),
-        "melhor_passo": e.melhor_passo, "passos": e.passo, "pratica": pratica, "decide": bool(pr.decisoes), "pedacos": [int((q >= 0).sum()) for q in (c.estudo, c.ajuste, c.final)], "avisos": [c.aviso] if c.aviso else [],
+        "melhor_passo": e.melhor_passo, "passos": e.passo, "parou_cedo": e.passo < int(cfg["params"]["passos"]), "pratica": pratica, "decide": bool(pr.decisoes), "instrucao": it.prova(m, c.dic, pr.novas) if c.dic and pr.novas else None, "pedacos": [int((q >= 0).sum()) for q in (c.estudo, c.ajuste, c.final)], "avisos": [c.aviso] if c.aviso else [],
     }
     if pr.decisoes and e.melhor_passo:
         m = _com_tudo(cfg, pr, e.melhor_passo)
-    modelo = {"pecas": cfg["pecas"], "vocab": c.vocab, "contexto": m.contexto, "dicionario": c.dic.guardar() if c.dic else None, "midia": pr.midia, "decisoes": pr.decisoes, "curva_estudo": _ralear(e.curva_estudo), "curva_prova": e.curva_prova, "escritos": e.escritos}
+    modelo = {"pecas": cfg["pecas"], "vocab": c.vocab, "contexto": m.contexto, "dicionario": c.dic.guardar() if c.dic else None, "midia": pr.midia, "decisoes": pr.decisoes, "instrucoes": it.resumir(pr.instrucoes), "curva_estudo": _ralear(e.curva_estudo), "curva_prova": e.curva_prova, "escritos": e.escritos}
     aq.gravar(Path(cfg["saida"]), aq.empacotar({**{f"w/{k}": v for k, v in m.w.items()}, "erros": aj.por_trecho, **_antes(pr, m), "ficha": np.array(json.dumps({"modelo": modelo, "medidas": medidas}))}))
     canal.send(("pronto", {}))
 
@@ -197,7 +211,7 @@ def _com_tudo(cfg: dict[str, Any], pr: Preparo, passos: int) -> ModeloTexto:
     m = ModeloTexto(cfg["pecas"], c.vocab, pr.contexto, int(par["semente"]), pr.partida(cfg["pecas"]))
     tudo = replace(c, estudo=np.concatenate([c.estudo, c.ajuste, c.final]))
     e = tr.Estado()
-    for _ in tr.treinar(m, tudo, int(par["passos"]), int(par["lote"]), par["taxa"] / 1000, int(par["semente"]), e, lambda: e.passo >= passos):
+    for _ in tr.treinar(m, tudo, int(par["passos"]), int(par["lote"]), par["taxa"] / 1000, int(par["semente"]), e, lambda: e.passo >= passos, receita=replace(pr.receita, paciencia=0)):
         pass
     return m
 

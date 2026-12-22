@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import threading
@@ -15,13 +16,14 @@ import numpy as np
 from arqueia.armazenamento import arquivos as aq
 from arqueia.armazenamento.projetos import Deposito
 from arqueia.dominio.blocos import BLOCOS, METODOS_SERIE, METODOS_TABELA, TROCAM_CICLO
-from arqueia.dominio.grafo import Grafo, No
+from arqueia.dominio.grafo import Fio, Grafo, No
 from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia, NaoAchado
 from arqueia.execucao.trabalhos import Fila, Trabalho
 from arqueia.familias.serie import modelo as serie
 from arqueia.familias.tabela import modelo as tabela
 from arqueia.familias.texto import decidir as dc
+from arqueia.familias.texto import instrucoes as it
 from arqueia.familias.texto import modelo as mt
 from arqueia.familias.texto.pedacos import Dicionario
 from arqueia.familias.texto.treino import dividir_texto
@@ -73,6 +75,7 @@ class Pronto:
 
     def __init__(self, ficha: dict[str, Any], pesos: dict[str, np.ndarray]) -> None:
         self.ficha, self.fam, self.modelo = ficha, ficha["familia"], ficha["modelo"]
+        self.prompt = ""
         self.erros, self.antes = pesos.pop("erros"), pesos.pop("antes", None)
         if self.fam == "texto":
             m = self.modelo
@@ -86,6 +89,16 @@ class Pronto:
     @property
     def nome(self) -> str:
         return self.ficha["nome"]
+
+    def com_prompt(self, prompt: Any) -> Pronto:
+        """O mesmo modelo, com o prompt de sistema do bloco. Os pesos e a trava são os mesmos."""
+        q = copy.copy(self)
+        q.prompt = "" if self.fam != "texto" or self.midia or self.decisoes else str(prompt or "")
+        return q
+
+    def entrada(self, texto: str) -> str:
+        """O que o modelo lê de fato: a instrução e depois o texto."""
+        return it.compor(self.prompt, texto)
 
     @property
     def semente(self) -> int:
@@ -109,7 +122,7 @@ class Modelos:
     def texto(self, pid: str, no: No) -> str:
         if not no.params.get("arquivo"):
             raise ErroArqueia(f"{no.rotulo} ainda está sem textos. Clique no bloco e escolha um arquivo.")
-        return self.dep.dado(pid, no.params["arquivo"]).read_text(encoding="utf-8")
+        return it.ler(self.dep.dado(pid, no.params["arquivo"]))[0]
 
     # ------------------------------------------------------------ ensinar
     def _receita(self, g: Grafo, cap: str) -> tuple[No, No, list[dict[str, Any]]]:
@@ -197,17 +210,30 @@ class Modelos:
             vocab, contexto = m["vocab"], m["contexto"]
         elif fonte.tipo == "decisoes":
             contexto = int(tok["contexto"])
-            vocab = self.contagens.pegar((pid, fonte.params["arquivo"], tok["modo"], tok["vocabulario"], contexto), lambda: dc.corpus(dc.linhas(self.tabela(pid, fonte)), tok["modo"], int(tok["vocabulario"]), contexto)[0].vocab)
+            dc.corpus(dc.linhas(self.tabela(pid, fonte)), tok["modo"], int(tok["vocabulario"]), contexto)  # recusa o que não dá para treinar
+            vocab = len(self.dicionario(pid, fonte, tok).lista)
         elif fonte.tipo == "midia":
             d = json.loads(str(aq.desempacotar(self.dep.dado(pid, fonte.params["arquivo"]).read_bytes())["desc"]))
             vocab, contexto = len(d["livro"]) + len(d["rotulos"]), d["tamanho"]
         else:
             contexto = int(tok["contexto"])
-            vocab = self.contagens.pegar((pid, fonte.params["arquivo"], tok["modo"], tok["vocabulario"]), lambda: len(Dicionario.aprender(dividir_texto(self.texto(pid, fonte))[0], tok["modo"], int(tok["vocabulario"])).lista))
+            vocab = len(self.dicionario(pid, fonte, tok).lista)
         por = mt.contar(pecas, vocab, contexto)
         total = sum(por.values())
         passo = max(0.002, total * contexto * c.params["lote"] / self.ritmo)
         return {"pecas": por, "parametros": total, "vocabulario": vocab, "contexto": contexto, "segundos": round(1.15 * passo * c.params["passos"] + 2, 1), "memoria_mb": round(total * 4 * 5 / 1e6 + 120)}
+
+    def dicionario(self, pid: str, fonte: No, tok: dict[str, Any]) -> Dicionario:
+        """O vocabulário que o treino montaria com estes dados."""
+        modo, maximo = tok["modo"], int(tok["vocabulario"])
+
+        def fazer() -> Dicionario:
+            if fonte.tipo == "decisoes":
+                partes = dc.dividir(dc.linhas(self.tabela(pid, fonte)))
+                return dc.dicionario(partes[0], sorted({l[1] for p in partes for l in p}), modo, maximo)
+            return Dicionario.aprender(dividir_texto(self.texto(pid, fonte))[0], modo, maximo)
+
+        return self.contagens.pegar((pid, fonte.params["arquivo"], modo, maximo), fazer)
 
     def _base(self, pid: str, c: No) -> Pronto | None:
         """O modelo de onde o fine-tuning continua."""
@@ -363,6 +389,46 @@ class Modelos:
             out.append(q)
         return out[::-1]
 
+    def comparar(self, pid: str, cap: str, a: int, b: int) -> dict[str, Any]:
+        """Duas versões lado a lado: receita, desenho, curvas e notas. ``contra``: a segunda diante da primeira, caso a caso."""
+        x, y = self.versao(pid, cap, a), self.versao(pid, cap, b)
+        if x.fam != "texto":
+            raise ErroArqueia("A comparação de receitas vale para SLMs.")
+        receita = []
+        ps = [{**BLOCOS["cap_texto"].params, **m.ficha["params"]} for m in (x, y)]
+        for c in BLOCOS["cap_texto"].campos:
+            if c.k in ("partida", "base"):
+                continue
+            va, vb = ps[0].get(c.k), ps[1].get(c.k)
+            receita.append({"k": c.k, "nome": c.nome, "a": va, "b": vb, "mudou": va != vb})
+        lado = [{**{k: m.ficha[k] for k in ("n", "medidas", "leitura", "criado")}, "curva_estudo": m.modelo["curva_estudo"], "curva_prova": m.modelo["curva_prova"], "pecas": [[p["tipo"], p["params"]] for p in m.modelo["pecas"]]} for m in (x, y)]
+        return {"a": lado[0], "b": lado[1], "receita": receita, "desenho": _pecas_diferentes(x.ficha, y.ficha), "mesma_prova": x.ficha["impressao"] == y.ficha["impressao"], "contra": leitura.comparar(y.ficha, y.erros, x.ficha, x.erros)}
+
+    def rascunhar(self, pid: str, g: Grafo, cap: str, nos: list[No], fios: list[Fio]) -> dict[str, Any]:
+        """Confere um desenho que ainda não está no canvas: problemas, parâmetros, tempo e o que muda. Não grava nada."""
+        if g.familia(cap) != "texto":
+            raise ErroArqueia("Só dá para personalizar o desenho de um SLM.")
+        velhos, dentro = g.filhos(cap), {n.id for n in g.filhos(cap)}
+        ids = {n.id for n in nos}
+        if ids & ({n.id for n in g.nos} - dentro):
+            raise ErroArqueia("O rascunho usa o nome de um bloco que está fora do modelo.")
+        novo = Grafo(nos=[*(n for n in g.nos if n.id not in dentro), *(n.model_copy(update={"pai": cap}) for n in nos)], fios=[*(f for f in g.fios if f.de not in dentro and f.para not in dentro), *(f for f in fios if f.de in ids and f.para in ids)]).conferir_forma()
+        for n in novo.filhos(cap):
+            if n.bloco.em != "texto":
+                raise ErroArqueia(f"{n.bloco.nome} não é uma peça de SLM.")
+            for c in n.bloco.campos:
+                v = n.params.get(c.k)
+                if c.tipo == "faixa" and not (isinstance(v, int | float) and c.min <= v <= c.max) or c.tipo == "escolha" and v not in dict(c.opcoes):
+                    raise ErroArqueia(f"{n.bloco.nome}: {c.nome.lower()} aceita {f'de {c.min:g} a {c.max:g}' if c.tipo == 'faixa' else ', '.join(r for _, r in c.opcoes)}.")
+        antes = {"desenho": {"nos": [n.model_dump() for n in velhos]}}
+        out: dict[str, Any] = {"problemas": novo.problemas(cap), "diferencas": _pecas_diferentes(antes, {"desenho": {"nos": [n.model_dump() for n in novo.filhos(cap)]}}), "igual": False, "salva": None, "custo": None, "antes": None}
+        if not g.problemas(cap):
+            out["antes"] = self.custo(pid, g, cap)
+        if not out["problemas"]:
+            ass = novo.assinatura(cap)
+            out |= {"custo": self.custo(pid, novo, cap), "igual": ass == g.assinatura(cap), "salva": self.salva(pid, cap, ass)}
+        return out
+
     def esquecer(self, pid: str) -> None:
         for k in [k for k in self.fila.algum() if k[0] == pid]:
             self.fila.pausar(k, descartar=True)
@@ -408,12 +474,7 @@ def _valor(v: Any) -> str:
     return "ligado" if v is True else "desligado" if v is False else "vazio" if v in (None, "", []) else ", ".join(map(str, v)) if isinstance(v, list) else str(v)
 
 
-def _diferenca(a: dict[str, Any] | None, b: dict[str, Any]) -> str:
-    """O que mudou desde a versão anterior, em palavras."""
-    if a is None:
-        return "primeira versão"
-    if a["assinatura"] == b["assinatura"]:
-        return "mesmo desenho"
+def _pecas_diferentes(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
     x, y = ({n["id"]: n for n in q["desenho"]["nos"]} for q in (a, b))
     l = []
     for i, n in y.items():
@@ -424,7 +485,16 @@ def _diferenca(a: dict[str, Any] | None, b: dict[str, Any]) -> str:
             l.append(f"{BLOCOS[x[i]['tipo']].nome} → {nome}")
         else:
             l += _campos(n["tipo"], x[i]["params"], n["params"])
-    l += [f"− {BLOCOS[n['tipo']].nome}" for i, n in x.items() if i not in y]
+    return l + [f"− {BLOCOS[n['tipo']].nome}" for i, n in x.items() if i not in y]
+
+
+def _diferenca(a: dict[str, Any] | None, b: dict[str, Any]) -> str:
+    """O que mudou desde a versão anterior, em palavras."""
+    if a is None:
+        return "primeira versão"
+    if a["assinatura"] == b["assinatura"]:
+        return "mesmo desenho"
+    l = _pecas_diferentes(a, b)
     l += _campos(f"cap_{b['familia']}", a["params"], b["params"])
     if a["fonte"] != b["fonte"]:
         l.append("outros dados")
@@ -435,7 +505,7 @@ def _diferenca(a: dict[str, Any] | None, b: dict[str, Any]) -> str:
 
 def _campos(tipo: str, a: dict[str, Any], b: dict[str, Any]) -> list[str]:
     bl = BLOCOS[tipo]
-    out = []
+    a, b, out = {**bl.params, **a}, {**bl.params, **b}, []  # versões antigas não tinham todos os ajustes
     for c in bl.campos:
         if a.get(c.k) != b.get(c.k):
             op = dict(c.opcoes)

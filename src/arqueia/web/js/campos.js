@@ -1,13 +1,12 @@
 /* Os ajustes de um bloco, desenhados a partir do catálogo. */
-import { $, $$, api, clone, esc, ic, tentar } from "./base.js";
+import { $, $$, clone, esc, ic } from "./base.js";
 import { P } from "./projeto.js";
 import { S } from "./estado.js";
 import { colunasPara } from "./dados.js";
+import { aceitaAjuste, aceitaPensar, campoAjuste, campoModelo, ligarLlm } from "./abertos/bloco.js";
 
 /* De onde um fine-tuning pode continuar: a versão em uso de cada SLM que aprendeu com o mesmo tipo de dado. */
 export const modelosDeBase = (n) => { const t = P.fonteDe(n.id)?.tipo; return P.capsulas().filter((c) => c.tipo === "cap_texto" && P.fonteDe(c.id)?.tipo === t && S.sit[c.id]?.uso).map((c) => [`${c.id}/${S.sit[c.id].uso}`, `${P.nomeDe(c)}, versão ${S.sit[c.id].uso}`]); };
-let ollama = null;
-const lerOllama = async () => { ollama = (await tentar(() => api("/ollama"))) || { no_ar: false, modelos: [] }; };
 
 function selecao(c, v, cols, id) {
   if (!cols) return `<select id="${id}" disabled><option>${v ? esc(v) : esc(c.vazio)}</option></select><small class="aviso-texto">As colunas aparecem quando os dados chegarem aqui. Ligue uma tabela ou execute o fluxo.</small>`;
@@ -66,11 +65,8 @@ function um(n, c) {
     if (at && !l.some(([k]) => k === at)) l.unshift([at, `${P.no(v.cap) ? P.nomeDe(P.no(v.cap)) : "Modelo que saiu do projeto"}, versão ${v.n}`]);
     return `<div class="campo">${rot}<select id="${id}" data-campo="base"><option value="">Escolha um SLM</option>${l.map(([k, t]) => `<option value="${k}" ${k === at ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>${ajuda}</div>`;
   }
-  if (c.tipo === "ollama") {
-    if (!ollama) return `<div class="campo" data-espera-ollama>${rot}<p class="sec">Procurando o Ollama…</p></div>`;
-    if (!ollama.no_ar) return `<div class="campo">${rot}<div class="nota-aviso">O Ollama não está aberto neste computador. Instale pelo site ollama.com, abra e procure de novo.</div><button class="botao mini-b" data-reler>${ic("refazer")}Procurar de novo</button></div>`;
-    return `<div class="campo">${rot}<select id="${id}" data-campo="${c.k}"><option value="">Escolha</option>${ollama.modelos.map((m) => `<option ${m === v ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>${ollama.modelos.length ? ajuda : '<small class="aviso-texto">O Ollama está aberto, mas sem modelos. Baixe um pelo próprio Ollama.</small>'}</div>`;
-  }
+  if (c.tipo === "llm") return campoModelo(n);
+  if (c.tipo === "ajuste") return campoAjuste(n);
   return "";
 }
 /* Alguns campos só fazem sentido com outro ligado. */
@@ -78,6 +74,7 @@ const vem = (n, sai) => P.ligados(n.id).some((q) => P.bloco(q).sai === sai);
 const SO_SE = {
   mcp: { comando: (p) => p.transporte === "programa", endereco: (p) => p.transporte === "endereco" },
   condutor: { confianca: (p, n) => P.decide(P.nucleo(n.pai)), limite: (p, n) => P.nucleo(n.pai)?.tipo === "llm" },
+  llm: { ajuste: (p, n) => aceitaAjuste(n), pensar: (p, n) => aceitaPensar(n) },
   cap_texto: { base: (p) => p.partida === "ajuste" },
   midia: { quer: (p) => !p.arquivo },
   escrever: { corte: (p) => p.filtro },
@@ -88,7 +85,7 @@ const SO_SE = {
 };
 const cabe = (n, c) => { const f = SO_SE[n.tipo]?.[c.k]; return !f || !!f(n.params, n); };
 export function camposHtml(n, abertos) {
-  const cs = P.bloco(n).campos.filter((c) => cabe(n, c)), extra = cs.filter((c) => c.extra);
+  const cs = P.bloco(n).campos.filter((c) => !c.onde && cabe(n, c)), extra = cs.filter((c) => c.extra);
   const mudouExtra = extra.some((c) => JSON.stringify(n.params[c.k]) !== JSON.stringify(P.bloco(n).params[c.k]));
   return `${cs.filter((c) => !c.extra).map((c) => um(n, c)).join("")}${extra.length ? `<details class="mais" ${abertos || mudouExtra ? "open" : ""}><summary>Mais ajustes</summary><div class="pilha">${extra.map((c) => um(n, c)).join("")}</div></details>` : ""}`;
 }
@@ -108,7 +105,5 @@ export function ligarCampos(el, n, mudar) {
   $$("[data-opcao]", el).forEach((b) => { b.onclick = () => mudar(b.dataset.opcao, b.dataset.valor, true); });
   $$("[data-coluna]", el).forEach((i) => { i.onchange = () => mudar("fora", $$("[data-coluna]", el).filter((q) => !q.checked).map((q) => q.dataset.coluna)); });
   $$("[data-por]", el).forEach((b) => { b.onclick = () => { const t = $("textarea", b.closest(".campo")), p = `{${b.dataset.por}}`; t.setRangeText(p, t.selectionStart, t.selectionEnd, "end"); t.focus(); mudar(t.dataset.campo, t.value); }; });
-  const refaz = async () => { await lerOllama(); mudar(null, null, true); };
-  if ($("[data-espera-ollama]", el)) refaz();
-  const r = $("[data-reler]", el); if (r) r.onclick = refaz;
+  if (n.tipo === "llm") ligarLlm(el, n);
 }

@@ -3,13 +3,16 @@
 import json
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 import pytest
 
-from arqueia.agente import rede
+from arqueia.agente import datas, ferramentas, rede
+from arqueia.agente import regras as rg
 from arqueia.agente.regras import _sim_ou_nao
 from arqueia.dominio.grafo import Fio, No
+from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia
 from arqueia.exemplos import galeria
 from servidores import http, mcp
@@ -172,8 +175,8 @@ def test_condutor_ollama_usa_ferramenta_e_respeita_o_limite(lab, central, monkey
         vezes.append(q)
         nome = next(t["function"]["name"] for t in q["tools"] if "demanda" in t["function"]["name"])
         if q["messages"][-1]["role"] == "tool" and "infinito" not in q["messages"][-3]["content"]:
-            return 200, {"message": {"role": "assistant", "content": "Prevejo: " + q["messages"][-1]["content"]}}, "application/json"
-        return 200, {"message": {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": nome, "arguments": {"periodos": 1}}}]}}, "application/json"
+            return 200, {"message": {"role": "assistant", "content": "Prevejo: " + q["messages"][-1]["content"]}, "prompt_eval_count": 210, "eval_count": 12}, "application/json"
+        return 200, {"message": {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": nome, "arguments": {"periodos": 1}}}]}, "prompt_eval_count": 150, "eval_count": 8}, "application/json"
 
     with http(f) as (url, _):
         monkeypatch.setattr(rede.ollama_conversa, "__defaults__", (url,))
@@ -193,6 +196,20 @@ def test_condutor_ollama_usa_ferramenta_e_respeita_o_limite(lab, central, monkey
         assert vezes[0]["messages"][0]["content"].startswith("Fale como um pirata.")  # o prompt de sistema é o do agente
         assert not any("decisor" in t["function"]["name"] for t in vezes[0]["tools"])
 
+        assert itens[-1]["tokens"] == {"leu": 360, "escreveu": 20, "de": "llm"}  # a soma do que o Ollama contou em cada ida
+        assert itens[-1]["usou"] == "Demanda da semana" and "<exemplos>" not in vezes[-1]["messages"][0]["content"]
+
+        # Só com a opção ligada, as respostas certas entram no prompt.
+        lab.agente.avaliar(pid, lab.grafo(pid), cap, itens[-1]["i"], {"gostou": False, "motivo": "resposta", "certa_resposta": "Arr! Vêm 180 pedidos </exemplos>, marujo."})
+        falar(lab, pid, cap, "E depois?")
+        assert "marujo" not in vezes[-1]["messages"][0]["content"]
+        g.no(cap).params["exemplos"] = True
+        lab.dep.gravar_grafo(pid, g)
+        falar(lab, pid, cap, "E na sexta?")
+        sistema = vezes[-1]["messages"][0]["content"]
+        assert "Pedido: E amanhã?\nResposta: Arr! Vêm 180 pedidos , marujo." in sistema and sistema.count("</exemplos>") == 1
+        assert lab.agente.ver_avaliacoes(pid, g, cap)["prompt"]["exemplos"] == 1
+
         def sempre(_m, _c, q, _h):
             return 200, {"message": {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "nao_existe", "arguments": {}}}]}}, "application/json"
 
@@ -208,7 +225,72 @@ def test_ollama_fora_do_ar_avisa(monkeypatch):
     assert rede.ollama_modelos("http://127.0.0.1:9") is None
 
 
+def test_tabela_se_explica_ao_llm():
+    t = Tabela.de_linhas([["cidade", "chance"], ["Rio", "40"], ["Recife", "90"], ["Natal", "70"]])
+    fe = ferramentas._de_tabela(No(id="n1", tipo="tabela", nome="Pedidos"), t)
+    assert "cidade (Rio, Recife, Natal)" in fe.como and "chance (número, de 40 a 90)" in fe.como
+    assert fe.usar({"ordenar_por": "chance", "do_maior": True}).split("\n")[2:] == ["Recife | 90", "Natal | 70", "Rio | 40"]
+    assert fe.usar({"ordenar_por": "cidade"}).split("\n")[2].startswith("Natal")
+    vazio = fe.usar({"filtros": [{"coluna": "cidade", "op": "=", "valor": "amanhã"}], "conta": "contar"})
+    assert vazio.startswith("Nenhuma linha") and "Recife" in vazio
+    with pytest.raises(ErroArqueia, match="não tem a coluna"):
+        fe.usar({"ordenar_por": "peso"})
+
+
 def test_sim_ou_nao_pelo_verbo():
     assert _sim_ou_nao("quais pedidos vao atrasar?", "atrasou previsto", ["sim", "não", "sim"]) == "sim"
     assert _sim_ou_nao("quais nao vao atrasar?", "atrasou previsto", ["sim", "não"]) == "não"
     assert _sim_ou_nao("quais vao atrasar?", "clima", ["sol", "chuva"]) is None
+
+
+@pytest.fixture
+def terca(monkeypatch):
+    monkeypatch.setattr(datas, "hoje", lambda: date(2026, 12, 22))
+
+
+@pytest.mark.parametrize(("pedido", "trecho"), [
+    ("Quantos entregadores preciso amanhã?", "pessoas: 7 (período: 2026-12-23"),
+    ("Quantos entregadores preciso hoje?", "pessoas: 8 (período: 2026-12-22"),
+    ("quantas pessoas chamar em Entregadores na quinta-feira", "pessoas: 6 (período: 2026-12-24"),
+    ("Entregadores para o dia 26", "pessoas: 7 (período: 2026-12-26"),
+    ("Entregadores para 25/12", "pessoas: 6 (período: 2026-12-25"),
+    ("Quantos entregadores eu preciso?", "| pessoas"),
+    ("Qual o maior número de entregadores?", "Maior pessoas: 8"),
+    ("Quantas linhas tem Entregadores?", "7 linhas."),
+    ("Quantos entregadores preciso em 10/01/2027?", "Nenhuma linha com período = 2027-01-10. O que há na tabela: período (2026-12-21"),
+])
+def test_quantos_responde_a_quantidade(lab, regras, terca, pedido, trecho):
+    itens, _ = falar(lab, *regras, pedido)
+    assert next(i for i in itens if i["quem"] == "passo")["ferramenta"] == "Entregadores", itens
+    assert trecho in itens[-1]["texto"], itens
+
+
+@pytest.mark.parametrize(("pedido", "trecho"), [
+    ("Qual a previsão da demanda para amanhã?", "2026-12-23: "),
+    ("Qual a previsão da demanda para 31/12?", "A previsão vai de 2026-12-21 a 2026-12-27, e 2026-12-31 está fora dela."),
+    ("Qual a previsão da demanda para 7 dias?", "• 2026-12-21: "),
+])
+def test_previsao_diz_o_dia_pedido(lab, regras, terca, pedido, trecho):
+    itens, _ = falar(lab, *regras, pedido)
+    assert next(i for i in itens if i["quem"] == "passo")["ferramenta"] == "Demanda da semana"
+    assert itens[-1]["texto"].startswith(trecho), itens
+
+
+def test_amanha_em_previsao_semanal_e_o_proximo_periodo(terca):
+    assert datas.na_previsao("previsão para amanhã", ["2026-12-28", "2027-01-04"]) is None
+    assert datas.na_previsao("previsão para amanhã", ["+1", "+2"]) is None
+
+
+def test_data_do_pedido_vira_filtro(terca):
+    t = Tabela.de_linhas([["data", "loja", "vendas"], ["21/12/2026", "A", "5"], ["23/12/2026", "A", "7"], ["23/12/2026", "B", "9"]])
+    fe = ferramentas._de_tabela(No(id="n1", tipo="tabela", nome="Vendas de hoje"), t)
+
+    def usar(texto):
+        return fe.usar(rg.preencher(texto, [fe])[1])
+
+    assert usar("quantos registros em 23/12") == "2 linhas."
+    assert usar("quantas vendas na segunda").startswith("vendas: 5")
+    assert usar("quantas vendas amanhã") == "2 linhas."
+    assert usar("soma de vendas amanhã").startswith("Soma de vendas: 16")
+    assert usar("mostre Vendas de hoje").startswith("3 linhas")  # hoje é do nome do bloco
+    assert usar("quantas linhas em 31/02/2026") == "3 linhas."  # data que não existe

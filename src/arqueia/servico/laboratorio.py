@@ -5,10 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol
 
+from arqueia.abertos.ajuste import Ajustes
+from arqueia.abertos.dados import Dados
+from arqueia.abertos.modelos import Abertos
 from arqueia.agente.conversa import Agente, Aprovacoes
 from arqueia.armazenamento.projetos import Deposito
 from arqueia.config import Pastas
 from arqueia.dominio.grafo import Grafo
+from arqueia.servico.avaliacoes import Avaliacoes
 from arqueia.servico.fluxo import Fluxo
 from arqueia.servico.modelos import Modelos
 
@@ -16,7 +20,10 @@ from arqueia.servico.modelos import Modelos
 class Janela(Protocol):
     def onde_salvar(self, nome: str, pasta: str) -> Path | None: ...
     def qual_abrir(self) -> Path | None: ...
+    def qual_gguf(self) -> Path | None: ...
+    def qual_pasta(self) -> Path | None: ...
     def zoom(self, fator: float) -> None: ...
+    def chamar(self) -> None: ...
 
 
 class Laboratorio:
@@ -25,10 +32,14 @@ class Laboratorio:
         self.janela: Janela | None = None  # o programa põe aqui as caixas do Windows
         self.pedidos: list[Path] = []  # arquivos que o Windows pediu para abrir
         self.aberto: str | None = None
+        self.abas: list[str] = []  # os projetos abertos na tela, para perguntar por todos ao fechar
         self.dep = Deposito(pastas.projetos)
         self.modelos = Modelos(self.dep, pastas.pontos)
-        self.fluxo = Fluxo(self.modelos)
-        self.agente = Agente(self.fluxo, Aprovacoes(pastas.raiz / "aprovacoes.json"), self._mudar_no)
+        self.abertos, self.dados_abertos = Abertos(pastas), Dados()
+        self.ajustes = Ajustes(self.abertos)
+        self.fluxo = Fluxo(self.modelos, self.abertos.nome)
+        self.avaliacoes = Avaliacoes(self.dep)
+        self.agente = Agente(self.fluxo, self.avaliacoes, Aprovacoes(pastas.raiz / "aprovacoes.json"), self._mudar_no, self.abertos)
 
     def grafo(self, pid: str) -> Grafo:
         return self.dep.grafo(pid)
@@ -47,3 +58,5 @@ class Laboratorio:
 
     def fechar(self) -> None:
         self.modelos.fila.fechar()
+        self.ajustes.fechar()
+        self.abertos.fechar()

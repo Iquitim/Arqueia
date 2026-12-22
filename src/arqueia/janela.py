@@ -182,12 +182,18 @@ def medida() -> tuple[int, int]:
 
 
 def _salvar_antes(motor: Motor) -> bool:
-    """Se o projeto tem um arquivo e mudou, pergunta. Devolve se pode fechar."""
+    """Pergunta por cada aba que tem um arquivo e mudou, começando pela que está à vista. Devolve se pode fechar."""
+    lab = motor.lab
+    if not lab or not lab.aberto:
+        return True
+    return all(_salvar_um(lab, pid) for pid in dict.fromkeys([lab.aberto, *lab.abas]))
+
+
+def _salvar_um(lab: Any, pid: str) -> bool:
     from arqueia.armazenamento import arquivo as ar
 
-    lab = motor.lab
     try:
-        e = ar.estado(lab.dep, lab.aberto) if lab and lab.aberto else None
+        e = ar.estado(lab.dep, pid)
     except ErroArqueia:  # o projeto foi excluído
         return True
     if not e or e["salvo"]:
@@ -196,12 +202,12 @@ def _salvar_antes(motor: Motor) -> bool:
     if r != SIM:
         return r == NAO
     try:
-        ar.salvar(lab.dep, lab.aberto)
+        ar.salvar(lab.dep, pid)
         return True
     except ar.MudouFora as x:
         if caixa(f"{x.mensagem}\n\nSubstituir pelo que está aqui?", PERGUNTA) != SIM:
             return False
-        ar.salvar(lab.dep, lab.aberto, substituir=True)
+        ar.salvar(lab.dep, pid, substituir=True)
         return True
     except ErroArqueia as x:
         caixa(x.mensagem)

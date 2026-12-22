@@ -4,6 +4,8 @@ import { cat, P } from "./projeto.js";
 import { S, abrirProjeto, atual, executar, garantir, mudou, parar, rapido, treinar, treinando, usar } from "./estado.js";
 import { A, C } from "./canvas.js";
 import * as paineis from "./paineis.js";
+import * as exibir from "./exibir.js";
+import { organizar } from "./organizar.js";
 import * as lista from "./lista.js";
 import * as detalhes from "./detalhes.js";
 import * as doca from "./doca.js";
@@ -15,10 +17,17 @@ import { buscar } from "./busca.js";
 import { manual } from "./manual.js";
 import * as explorar from "./explorar/explorar.js";
 import * as janelas from "./janelas/janela.js";
+import * as abas from "./abas.js";
+import { comparar } from "./explorar/comparar.js";
+import * as catalogo from "./abertos/casca.js";
+import "./abertos/modelos.js";
+import "./abertos/dados.js";
+import { ajustar } from "./abertos/ajuste.js";
 
 /* ---------------------------------------------------------------- o que muda na tela */
 function salvo() { const [t, dica, alerta] = arquivo.situacao(), el = $("#salvo"); el.textContent = t; el.dataset.dica = dica; el.classList.toggle("aviso-texto", !!alerta); $("[data-acao=salvar]").classList.toggle("falta", !!alerta); }
 ouvir("arquivo", salvo);
+ouvir("exibir", (k) => { if (k === "tokens") doca.pintar(); else if (k !== "avisar") C.desenhar(); });
 ouvir("trocar", () => explorar.fechar());
 function topo() {
   const c = lista.capDoFoco(), p = P.pode(), campo = $("#projeto-nome");
@@ -53,9 +62,9 @@ const DESFAZ = { nome: "Desfazer", faz: () => voltar(P.desfazer) };
 const voltar = (f) => { if (f()) { mudou(); selecionou(); } };
 const antes = {};
 Object.assign(A, {
-  selecionou, manual, galeria: () => tentar(galeria), mudou, pintarDetalhes: detalhes.pintar,
+  selecionou, manual, galeria: () => tentar(galeria), mudou, pintarDetalhes: detalhes.pintar, reler: doca.reler,
   ir(id) { const n = P.no(id); if (!n) return; if (n.pai && !P.no(n.pai).aberta) { P.abrir(n.pai, true); mudou(true); } P.sel = id; P.selFio = null; paineis.abrir("detalhes"); selecionou(); C.mostrar(n.pai || id); },
-  abrirDados: (id) => tentar(() => janelas.abrir(id)),
+  abrirDados: (id, ir) => tentar(() => janelas.abrir(id, ir)),
   aba(qual, so) { paineis.abrir("doca"); doca.mostrar(qual, so); },
   acrescentar(tipo, op) {
     const b = cat.blocos[tipo], fora = P.fios.length;
@@ -92,6 +101,10 @@ Object.assign(A, {
     P.remover(n.id); P.selFio = null; if (sel && P.no(sel)) P.sel = sel; mudou(); selecionou(); recado(`Removido: ${nome}.`, DESFAZ);
   },
   treinar(cap) { if (!rapido(cap)) A.aba("treino", cap); return tentar(() => treinar(cap)); },
+  personalizar: (cap) => tentar(async () => { await garantir(); P.sel = cap; P.selFio = null; selecionou(); await explorar.personalizar(cap); }),
+  catalogo: (qual, op) => tentar(() => catalogo.abrir(qual, op)),
+  ajustar: (modelo, no) => tentar(() => ajustar(modelo, no)),
+  comparar: (cap, a, b) => tentar(() => comparar(cap, a, b)),
   explorar(cap, peca, qual) {
     tentar(async () => {
       await garantir();
@@ -104,7 +117,7 @@ Object.assign(A, {
     const tipo = tipoDoArquivo(arquivos[0].name), n = sobre && P.no(sobre);
     if (!tipo) { recado("Não reconheço este tipo de arquivo. Traga CSV, Excel, texto, imagens, WAV, GIF ou um zip."); return; }
     if (tipo === "projeto") { await tentar(async () => abrirProjeto(await arquivo.enviarProjeto(arquivos[0]))); return; }
-    if (n && "arquivo" in n.params && (n.tipo === tipo || (tipo === "tabela" && ["serie", "decisoes"].includes(n.tipo)))) { P.sel = n.id; await trazer(n, arquivos); return; }
+    if (n && "arquivo" in n.params && (n.tipo === tipo || (tipo === "tabela" && ["serie", "decisoes", "textos"].includes(n.tipo)))) { P.sel = n.id; await trazer(n, arquivos); return; }
     await trazer(A.acrescentar(tipo, { x: m.x - 110, y: m.y - 30 }), arquivos);
   },
 });
@@ -118,23 +131,28 @@ function porTema(t) {
   /* As duas versões da tela se fundem. Sem isso, cada cor trocaria no seu tempo. */
   if (document.startViewTransition && !semMovimento() && !document.hidden) { const v = document.startViewTransition(troca); v.ready.catch(() => {}); v.finished.catch(() => {}); } else troca();
 }
-function trocarTema() { const t = temaAgora === "escuro" ? "claro" : "escuro"; lembrar("tema", t); porTema(t); api(`/tema/${t}`, { method: "PUT" }).catch(() => {}); }
+function trocarTema(t = temaAgora === "escuro" ? "claro" : "escuro") { if (t === temaAgora) return; lembrar("tema", t); porTema(t); api(`/tema/${t}`, { method: "PUT" }).catch(() => {}); }
 /* Quem nunca escolheu acompanha o Windows. */
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => { if (!lembrar("tema")) porTema(e.matches ? "escuro" : "claro"); });
 const TAMANHO = { maior: ["Aumentar a interface", "mais", () => tamanho.mudar(1), "Ctrl +"], menor: ["Diminuir a interface", "menos", () => tamanho.mudar(-1), "Ctrl −"], normal: ["Tamanho normal da interface", "ajustar", () => tamanho.mudar(0), "Ctrl 0"] };
 const ACOES = {
   salvar: ["Salvar", "salvar", () => arquivo.salvar()], salvar_como: ["Salvar como…", "salvar", () => arquivo.salvar(true)], abrir_arquivo: ["Abrir arquivo…", "pasta", arquivo.abrirArquivo], ...TAMANHO,
   menu_arquivo: ["Arquivo", "desce", () => paineis.menu($("[data-acao=menu_arquivo]"), [{ nome: "Salvar", ic: "salvar", tecla: "Ctrl S", faz: () => arquivo.salvar() }, { nome: "Salvar como…", ic: "salvar", tecla: "Ctrl Shift S", faz: () => arquivo.salvar(true) }, null, { nome: "Abrir arquivo…", ic: "pasta", tecla: "Ctrl Shift O", faz: arquivo.abrirArquivo }])],
-  executar: ["Executar o fluxo", "tocar", () => tentar(executar)], galeria: ["Projetos e exemplos", "pasta", A.galeria], manual: ["Manual", "ajuda", () => manual()], busca: ["Buscar", "lupa", () => buscar(Object.entries(ACOES).filter(([k]) => !["busca", "paineis", "menu_arquivo"].includes(k)).map(([, [nome, i, faz]]) => ({ nome, sub: "ação", ic: i, faz })))],
-  paineis: ["Painéis", "janela", () => paineis.menuGeral($("[data-acao=paineis]"), [null, ...Object.values(TAMANHO).map(([nome, i, faz, tecla]) => ({ nome, ic: i, faz, tecla }))])], foco: ["Modo foco", "foco", paineis.alternarFoco], padrao: ["Voltar painéis ao padrão", "desfazer", paineis.padrao], tema: ["Trocar tema", "lua", trocarTema],
+  modelos: ["Modelos abertos", "agente", () => A.catalogo("modelos")], dados_abertos: ["Dados abertos", "globo", () => A.catalogo("dados")],
+  catalogo: ["Catálogo", "globo", () => A.catalogo(lembrar("catalogo") || "modelos")],
+  executar: ["Executar o fluxo", "tocar", () => tentar(executar)], galeria: ["Projetos e exemplos", "pasta", A.galeria], manual: ["Manual", "ajuda", () => manual()], busca: ["Buscar", "lupa", () => buscar(Object.entries(ACOES).filter(([k]) => !["busca", "exibir", "menu_arquivo", "catalogo"].includes(k)).map(([, [nome, i, faz]]) => ({ nome, sub: "ação", ic: i, faz })).concat(exibir.acoes().map((a) => ({ ...a, sub: "exibir" }))))],
+  exibir: ["Exibir", "janela", () => exibir.abrirMenu($("[data-acao=exibir]"), { organizar: () => ACOES.arrumar[2](), tamanhos: Object.values(TAMANHO).map(([nome, i, faz, tecla]) => ({ nome, ic: i, faz, tecla })) })], foco: ["Modo foco", "foco", paineis.alternarFoco], padrao: ["Voltar painéis ao padrão", "desfazer", paineis.padrao], tema: ["Trocar tema", "lua", () => trocarTema()],
   desfazer: ["Desfazer", "desfazer", () => voltar(P.desfazer)], refazer: ["Refazer", "refazer", () => voltar(P.refazer)], mais: ["Aproximar", "mais", () => C.zoom(1.2)], menos: ["Afastar", "menos", () => C.zoom(1 / 1.2)], tudo: ["Ver tudo", "ajustar", () => C.enquadrar(null)],
-  arrumar: ["Organizar blocos", "arrumar", () => { P.arrumarTudo(); mudou(true); C.desenhar(); topo(); C.enquadrar(null); recado("Blocos organizados.", DESFAZ); }],
+  nova_aba: ["Novo projeto em outra aba", "novo", () => abas.nova()], fechar_aba: ["Fechar esta aba", "fechar", () => abas.fechar()],
+  arrumar: ["Organizar o fluxo", "arrumar", () => { organizar(); mudou(true); C.desenhar(); topo(); C.enquadrar(null); recado("Fluxo organizado.", DESFAZ); }],
 };
 addEventListener("keydown", (e) => {
   if (e.key === "F11") { e.preventDefault(); if (!explorar.aberto()) paineis.alternarFoco(); return; }
   if (tamanho.tecla(e)) return;
-  if ($("#dialogo").open) return;
+  if ($("dialog[open]")) return;
   if (explorar.aberto()) { explorar.tecla(e); return; }
+  if (e.ctrlKey && e.key === "Tab") { e.preventDefault(); abas.vizinha(e.shiftKey ? -1 : 1); return; }
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && ["n", "w"].includes(e.key.toLowerCase())) { e.preventDefault(); ACOES[e.key.toLowerCase() === "n" ? "nova_aba" : "fechar_aba"][2](); return; }
   if (e.target.closest?.(".janela") && !(e.key === "F1" || (e.ctrlKey && e.key.toLowerCase() === "k"))) return; /* a janela de dados cuida das suas */
   const t = e.target, escreve = /INPUT|TEXTAREA|SELECT/.test(t.tagName) && !["range", "checkbox"].includes(t.type), k = e.key.toLowerCase(), faz = (n) => { e.preventDefault(); ACOES[n][2](); };
   if (e.key === "F1") faz("manual");
@@ -158,6 +176,7 @@ async function comecar() {
   campo.onchange = () => renomear(campo.value).then(topo); campo.onkeydown = (e) => { if (e.key === "Enter") campo.blur(); };
   Object.assign(cat, await api("/catalogo"));
   const pedido = await tentar(arquivo.pedido), ps = await api("/projetos"), ultimo = ps.find((p) => p.id === lembrar("projeto") && !p.estragado) || ps.find((p) => !p.estragado);
+  abas.montar($("#abas"), ps);
   await abrirProjeto(pedido || (ultimo ? ultimo.id : (await api("/projetos", { corpo: { exemplo: "central" } })).id));
   document.body.dataset.pronto = "1";
   if (!lembrar("visto")) { lembrar("visto", true); if (!pedido) manual(); }

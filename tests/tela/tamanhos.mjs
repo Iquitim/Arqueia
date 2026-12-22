@@ -19,6 +19,8 @@ const conferir = async (onde) => {
 await t.js(`document.querySelector("#dialogo").close()`); await t.exemplo("central"); await t.clica("[data-acao=executar]"); await t.ate(`!document.querySelector("[data-acao=executar]").disabled`); await t.espera(500);
 const dado = await t.js(`(async()=>{const {P}=await import("/js/projeto.js");return P.nos.find(n=>n.tipo==="tabela")?.id})()`);
 const cap = await t.cap("texto"), tab = await t.cap("tabela"), agente = await t.cap("agente");
+/* Duas avaliações, para a aba ter o que mostrar. */
+await t.js(`(async()=>{const {P}=await import("/js/projeto.js"),{api}=await import("/js/base.js"),r="/projetos/"+P.id+"/agente/${agente}";for(const [x,g] of [["qual a ordem das visitas de hoje?",true],["quem dirige a van azul e quantas pessoas chamo amanhã cedo?",false]]){await api(r+"/falar",{corpo:{texto:x}});let v;do{await new Promise(q=>setTimeout(q,120));v=await api(r)}while(v.estado!=="livre");await api(r+"/avaliar/"+v.itens.filter(i=>i.quem==="ele").at(-1).i,{corpo:{gostou:g}})}})()`);
 const parte = Number(process.argv[3] || 0);
 for (const [nome, w, h] of TELAS.filter((_, i) => !parte || i % 3 === parte - 1)) {
   await t.tela(w, h); await t.espera(250); await t.clica('[data-acao="tudo"]'); await t.espera(450);
@@ -28,6 +30,9 @@ for (const [nome, w, h] of TELAS.filter((_, i) => !parte || i % 3 === parte - 1)
   await t.js(`(async()=>{const {A}=await import("/js/canvas.js");A.ir("${agente}")})()`); await t.espera(200); await conferir(`${nome}: agente`); await t.foto(`${nome}-8`);
   await t.clica("[data-acao=galeria]"); await t.ate(`document.querySelector(".galeria")`); await conferir(`${nome}: projetos`); await t.foto(`${nome}-2`); await t.js(`document.querySelector("#dialogo").close()`);
   await t.explorar(cap, "atencao"); await conferir(`${nome}: Transformer`); await t.foto(`${nome}-3`); await t.tecla("Escape");
+  await t.js(`(async()=>{const {A}=await import("/js/canvas.js");A.personalizar("${cap}")})()`); await t.ate(`document.querySelector(".pz-conta")`); await t.espera(150); await conferir(`${nome}: personalizar`); await t.foto(`${nome}-9`); await t.tecla("Escape"); await t.espera(150);
+  await t.clica("[data-acao=exibir]"); await t.espera(120); const m = await t.js(`(()=>{const r=document.querySelector(".menu").getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`); t.ok(`${nome}: menu Exibir cabe`, m); await t.foto(`${nome}-10`); await t.tecla("Escape");
+  await t.js(`(async()=>{const {A}=await import("/js/canvas.js");A.aba("avaliacoes","${agente}")})()`); await t.ate(`document.querySelector(".avaliacoes")`, 4000); await t.espera(150); await conferir(`${nome}: avaliações`); await t.foto(`${nome}-11`);
   await t.explorar(tab); await conferir(`${nome}: modelo de tabela`); await t.foto(`${nome}-4`); await t.tecla("Escape");
   await t.explorar(cap); await t.clica('[data-ex="espaco"]'); await t.ate(`document.querySelector(".esp-lado h3")`); await t.clica('[data-tempo="antes"]'); await conferir(`${nome}: espaço`); await t.foto(`${nome}-5`); await t.tecla("Escape");
   await t.js(`(async()=>{const {A}=await import("/js/canvas.js");await A.abrirDados("${dado}")})()`); await t.ate(`document.querySelector(".janela [data-r]")`); await t.espera(150); await conferir(`${nome}: janela de dados`); await t.foto(`${nome}-6`); await t.clica(".janela [data-fecha]");

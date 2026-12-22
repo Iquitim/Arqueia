@@ -6,6 +6,22 @@
 [data-tema="claro"] .marca .so-escuro, [data-tema="escuro"] .marca .so-claro { display: none; }
 #trilha { gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
 #trilha svg { width: 13px; color: var(--texto-2); }
+/* Abas dos projetos abertos */
+#abas { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; height: 33px; padding: 0 10px; background: var(--painel-2); border-bottom: 1px solid var(--borda); }
+.abas-lista { display: flex; align-items: flex-end; align-self: stretch; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.aba-p { display: flex; align-items: center; flex: 0 1 210px; min-width: 96px; height: 28px; align-self: flex-end; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: var(--texto-2); }
+.aba-p:hover { background: color-mix(in srgb, var(--painel) 55%, transparent); }
+.aba-p.eu { background: var(--painel); border-color: var(--borda); color: var(--texto); font-weight: 600; }
+.aba-p > [role="tab"] { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; height: 100%; padding: 0 4px 0 11px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; }
+.aba-p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aba-x { width: 22px; height: 22px; margin-right: 4px; border-radius: 6px; flex: none; }
+.aba-x svg { width: 12px; height: 12px; }
+.aba-x:disabled { visibility: hidden; }
+.aba-sinal { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--aviso); }
+.aba-sinal.treina { background: var(--acao); animation: aba-pulsa 1.4s ease-in-out infinite; }
+@keyframes aba-pulsa { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .aba-sinal.treina { animation: none; } }
+@media (max-height: 540px) { #abas { height: 28px; } .aba-p { height: 25px; } }
 #estudio { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / 216px minmax(0, 1fr) 340px; }
 #blocos { flex: 1; overflow: auto; margin: 0 -4px; padding: 0 4px 14px; scrollbar-width: thin; }
 #blocos summary { display: flex; justify-content: space-between; align-items: center; padding: 8px 6px 5px; font-weight: 600; font-size: 12.5px; list-style: none; }

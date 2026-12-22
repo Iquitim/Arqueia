@@ -29,6 +29,7 @@ class Mudanca(BaseModel):
 
 
 class Celulas(BaseModel):
+    textos: bool = False  # células de texto com instrução são mais longas
     valores: list[tuple[str, Literal["numero", "tipo", "data"]]] = Field(max_length=200_000)
 
 
@@ -57,7 +58,7 @@ def conferir(c: Celulas) -> list[list[Any]]:
     out: list[list[Any]] = []
     for texto, tipo in c.valores:
         try:
-            out.append([dados.valor(dados.ler_celula(texto, tipo)), None])
+            out.append([dados.valor(dados.ler_celula(texto, tipo, dados.limite_de("textos" if c.textos else ""))), None])
         except ErroArqueia as e:
             out.append([None, e.mensagem])
     return out
@@ -66,8 +67,8 @@ def conferir(c: Celulas) -> list[list[Any]]:
 @rotas.post("/salvar")
 def salvar(lab: Lab, pid: str, nome: str, tipo: Tipo, m: Mudanca, so_conferir: bool = False) -> dict[str, Any]:
     if so_conferir:
-        if tipo in ("tabela", "serie", "decisoes"):
-            dados.mudar_tabela(_tabela(lab, pid, nome), m.model_dump())
+        if tipo in ("tabela", "serie", "decisoes") or nome.endswith(".npz") and tipo == "textos":
+            dados.mudar_tabela(_tabela(lab, pid, nome), m.model_dump(), dados.limite_de(tipo))
         return {"ok": True}
     novo = dados.salvar(lab.dep, pid, tipo, nome, m.model_dump())
     return {"arquivo": novo, "previa": entrada.previa(lab.dep, pid, tipo, novo)}

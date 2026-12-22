@@ -8,12 +8,14 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from arqueia.dominio import receita
+
 
 @dataclass(frozen=True)
 class Campo:
     k: str
     nome: str
-    tipo: str  # faixa, liga, escolha, coluna, colunas, texto, linha, numero, condicoes, regras, ollama
+    tipo: str  # faixa, liga, escolha, coluna, colunas, texto, linha, numero, condicoes, regras, llm, ajuste
     ajuda: str = ""
     min: float = 0
     max: float = 0
@@ -22,6 +24,7 @@ class Campo:
     opcoes: tuple[tuple[str, str], ...] = ()
     vazio: str = ""  # como a tela chama "nenhuma coluna escolhida"
     extra: bool = False  # aparece em "Mais ajustes"
+    onde: str = ""  # "receita": editado na receita do treino, e não no formulário
 
 
 @dataclass(frozen=True)
@@ -84,24 +87,22 @@ def _b(tipo: str, nome: str, cat: str, icone: str, entra: str, sai: str | None, 
 
 
 # ---------------------------------------------------------------- fontes
-_b("textos", "Textos", "entrada", "texto", "", "texto", FONTES, "Os textos com que um modelo de linguagem aprende. Quanto mais parecidos com o que você quer que ele escreva, melhor.", params={"arquivo": None, "separador": ""},
+_b("textos", "Textos", "entrada", "texto", "", "texto", FONTES, "Os textos com que um modelo de linguagem aprende. Quanto mais parecidos com o que você quer que ele escreva, melhor.", params={"arquivo": None, "fonte": None, "separador": ""},
    campos=(Campo("separador", "Onde começa a resposta", "linha", "Opcional. Se cada linha tem uma pergunta e uma resposta, escreva aqui o que as separa, como “Mensagem:”. O modelo passa também por uma prova prática."),))
-_b("tabela", "Tabela", "entrada", "tabela", "", "tabela", FONTES, "Uma planilha, com um caso por linha. Serve para ensinar um modelo ou para ser decidida por ele.", params={"arquivo": None})
-_b("serie", "Série", "entrada", "serie", "", "serie", FONTES, "Um valor por período, em ordem: vendas por dia, consumo por mês.", params={"arquivo": None, "valor": None, "data": None},
+_b("tabela", "Tabela", "entrada", "tabela", "", "tabela", FONTES, "Uma planilha, com um caso por linha. Serve para ensinar um modelo ou para ser decidida por ele.", params={"arquivo": None, "fonte": None})
+_b("serie", "Série", "entrada", "serie", "", "serie", FONTES, "Um valor por período, em ordem: vendas por dia, consumo por mês.", params={"arquivo": None, "fonte": None, "valor": None, "data": None},
    campos=(coluna("valor", "Coluna com o valor", "O número que você quer prever."), coluna("data", "Coluna com a data", "Usada para pôr em ordem e dar nome aos períodos.", "Sem data")))
-_b("midia", "Imagens, sons e vídeos", "entrada", "imagem", "", "texto", FONTES, "Arquivos pequenos que viram uma sequência de tokens. O mesmo Transformer que escreve textos aprende a continuar essa sequência.", params={"arquivo": None, "quer": "imagem"},
+_b("midia", "Imagens, sons e vídeos", "entrada", "imagem", "", "texto", FONTES, "Arquivos pequenos que viram uma sequência de tokens. O mesmo Transformer que escreve textos aprende a continuar essa sequência.", params={"arquivo": None, "fonte": None, "quer": "imagem"},
    campos=(escolha("quer", "Que tipo de arquivo", [("imagem", "Imagens"), ("som", "Sons"), ("video", "Vídeos")], "É o que o SLM vai aprender a criar."),))
-_b("decisoes", "Exemplos de decisão", "entrada", "caminhos", "", "texto", FONTES, "Pedidos e o bloco que atende cada um. Com eles, um SLM aprende a decidir o que um agente deve usar. Suas correções na conversa entram aqui.", params={"arquivo": None})
+_b("decisoes", "Exemplos de decisão", "entrada", "caminhos", "", "texto", FONTES, "Pedidos e o bloco que atende cada um. Com eles, um SLM aprende a decidir o que um agente deve usar. Suas correções na conversa entram aqui.", params={"arquivo": None, "fonte": None})
 
 # ---------------------------------------------------------------- cápsulas
 _b("cap_texto", "SLM", "processamento", "atencao", "texto", "modelo", MODELOS, "Modelo de linguagem pequeno, criado por você. Ele aprende a prever o próximo token. O que ele cria depende dos dados: textos, imagens, sons, vídeos ou decisões para um agente.", tecnico="small language model", familia="texto",
-   params={"passos": 1500, "lote": 16, "taxa": 5, "semente": 1, "partida": "zero", "base": None},
+   params={"passos": 1500, "lote": 16, "taxa": 5, "semente": 1, "partida": "zero", "base": None, **receita.NOVAS, "prompt": ""},
    campos=(escolha("partida", "Técnica", [("zero", "Do zero"), ("ajuste", "Fine-tuning")], "Do zero começa com pesos sorteados. Fine-tuning continua de um SLM que você já treinou, com dados novos."),
            Campo("base", "Continuar de", "base", "Os pesos, o vocabulário e o desenho vêm dele. Os dados novos entram no passo 2."),
            faixa("passos", "Passos de treino", 50, 5000, 50, "Cada passo é uma rodada de estudo. O melhor ponto fica guardado, então passar da conta custa só tempo."),
-           faixa("lote", "Tamanho do lote (batch)", 4, 64, 4, "Quantos trechos ele lê antes de cada correção. Mais trechos, passo mais firme e mais lento.", extra=True),
-           faixa("taxa", "Taxa de aprendizado (learning rate)", 1, 20, 1, "Quanto os pesos mudam a cada passo. Grande demais, o treino dispara. 5 ‰ é o mesmo que 0,005.", " ‰", True),
-           faixa("semente", "Semente (seed)", 1, 50, 1, "Muda os pesos de partida. Serve para ver se o resultado depende da sorte.", extra=True)))
+           *(Campo(t.k, t.nome, t.tipo, t.ajuda, t.min, t.max, t.passo, t.un, t.opcoes, onde="receita") for t in receita.TECNICAS)))
 _b("cap_tabela", "Modelo de tabela", "processamento", "arvore", "tabela", "modelo", MODELOS, "Aprende com uma tabela a responder uma coluna: um tipo, como sim ou não, ou um número.", familia="tabela",
    params={"alvo": None, "tarefa": "auto"},
    campos=(coluna("alvo", "O que prever", "A coluna que o modelo vai aprender a responder.", "Última coluna"),
@@ -109,8 +110,9 @@ _b("cap_tabela", "Modelo de tabela", "processamento", "arvore", "tabela", "model
 _b("cap_serie", "Previsão", "processamento", "serie", "serie", "modelo", MODELOS, "Aprende com o passado de uma série para prever os próximos períodos.", familia="serie",
    params={"horizonte": 7}, campos=(faixa("horizonte", "Períodos à frente", 1, 30, 1, "Quanto mais longe, maior a incerteza."),))
 
-_b("llm", "LLM aberto", "processamento", "fala", "", "nucleo", MODELOS, "Um modelo de linguagem grande, aberto e já treinado, que roda neste computador pelo Ollama. Como núcleo de um agente, entende pedidos livres e segue o prompt de sistema.", tecnico="Ollama", params={"modelo": ""},
-   campos=(Campo("modelo", "Modelo", "ollama", "Precisa aceitar ferramentas (tool calling)."),))
+_b("llm", "LLM aberto", "processamento", "fala", "", "nucleo", MODELOS, "Um modelo de linguagem grande, aberto e já treinado por outros, que roda neste computador. Escolha no catálogo, sem instalar mais nada. Como núcleo de um agente, entende pedidos livres e segue o prompt de sistema.", tecnico="large language model, open weights", params={"modelo": "", "ajuste": "", "pensar": False},
+   campos=(Campo("modelo", "Modelo", "llm", ""), Campo("ajuste", "Fine-tuning", "ajuste", "Um treino curto que ensina o modelo a responder do seu jeito. O original continua guardado."),
+           liga("pensar", "Raciocinar antes de responder", "O nome técnico é reasoning. Acerta mais em pedidos difíceis e demora mais.")))
 
 # ---------------------------------------------------------------- usar modelos, trabalhar a tabela e decidir
 _b("aplicar", "Prever casos", "saida", "lista", "tabela modelo", "tabela", USAR, "Passa cada linha da tabela pelo modelo e acrescenta a previsão como coluna nova.", varias=True, aceita=("tabela",),
@@ -159,7 +161,7 @@ _b("comparar", "Comparar modelos", "saida", "comparar", "modelo", "resultado", U
 
 # ---------------------------------------------------------------- agente
 _b("cap_agente", "Agente", "saida", "agente", "nucleo modelo tabela resultado", None, AGENTE, "Lê o seu pedido e decide o que usar para responder. O núcleo é o modelo de linguagem que decide. O resto que você ligar vira ferramenta dele.", familia="agente", varias=True,
-   params={"instrucoes": INSTRUCOES},
+   params={"instrucoes": INSTRUCOES, "exemplos": False},
    campos=(Campo("instrucoes", "Prompt de sistema", "texto", "Quem o agente é, o que deve fazer e o que não pode."),))
 _b("pedido", "Pedido", "representacao", "fala", "", "pedido", P_AGENTE, "Por onde a sua mensagem entra.", em="agente")
 _b("condutor", "Orquestrador", "processamento", "agente", "pedido apoio", "resposta", P_AGENTE, "Leva o pedido ao núcleo e cumpre o que ele decide: usar um bloco, chamar uma ferramenta ou responder.", em="agente", varias=True,

@@ -36,6 +36,10 @@ O diagrama clássico, montado com as peças do modelo que você treinou. Clique 
 
 O **espaço vetorial** também está lá: cada token é um ponto, e os que o modelo usa de modo parecido ficam próximos. Compare o antes e o depois do treino, e veja os tokens saírem do acaso e se reorganizarem. A similaridade de cosseno aparece ao lado.
 
+Em **Personalizar**, o diagrama vira um rascunho: acrescente, copie ou remova camadas, troque a posição, a normalização e a ativação, e veja na hora os parâmetros e o tempo de treino.
+
+![Personalizar o Transformer: o desenho com as camadas à esquerda, os ajustes da peça no centro e o custo à direita](docs/guia/img/personalizar.png)
+
 Para gerar texto, os controles são os mesmos dos modelos grandes: **temperatura**, **top-k** e **top-p**. O programa mostra na hora quais tokens cada corte tira do sorteio.
 
 ![O espaço vetorial: a palavra coruja ligada aos tokens mais próximos, com a similaridade de cada um ao lado](docs/guia/img/espaco.png)
@@ -66,23 +70,43 @@ Prever é metade do caminho. Outros blocos filtram, calculam e resumem tabelas, 
 
 ## Um agente com núcleo à vista
 
-O agente conversa com o seu fluxo e escolhe qual bloco responde a cada pedido. Quem decide é o **núcleo**: um SLM que você treina em segundos ou um LLM aberto. A conversa mostra a chance de cada opção. Na dúvida, ele pergunta, e a sua correção vira um exemplo para o próximo treino.
+O agente conversa com o seu fluxo e escolhe qual bloco responde a cada pedido. Quem decide é o **núcleo**: um SLM que você treina em segundos ou um LLM aberto. A conversa mostra a chance de cada opção. Na dúvida, ele pergunta.
 
 ![A conversa com o agente: a chance de cada opção, a resposta e, ao lado, o núcleo e o prompt de sistema](docs/guia/img/agente.png)
 
-O prompt de sistema vale para o LLM aberto. O SLM é pequeno demais para seguir instruções e decide pelo que viu nos exemplos.
+Marque **Gostei** ou **Não gostei** em cada resposta e diga qual seria a certa. As avaliações ficam em uma aba própria, para rever e editar, e só vão para o treino quando você mandar. Uma parte fica reservada, para medir se o agente melhorou com pedidos de verdade.
+
+![A aba Avaliações, com os pedidos, o que o agente fez e o certo](docs/guia/img/avaliacoes.png)
+
+O prompt de sistema do agente vale para o LLM aberto. O SLM que decide não o lê: ele muda pelos exemplos. Já um SLM de textos pode aprender a seguir instruções, desde que elas estejam nos dados.
+
+## Modelos abertos, sem instalar mais nada
+
+O **Catálogo** traz 14 LLMs abertos, de 350 milhões a 27 bilhões de parâmetros, todos com licença Apache 2.0 ou MIT. A Arqueia lê o seu computador e diz quais **rodam bem**, quais **rodam devagar** e quais **não são recomendados**, com a conta à vista. Um clique baixa, outro liga o modelo ao agente. O motor já vem no programa.
+
+![O catálogo de modelos abertos: filtros à esquerda, cartões com o selo do computador no meio e a página do modelo à direita](docs/guia/img/abertos-modelos.png)
+
+Quatro deles aceitam **fine-tuning** ali mesmo: traga pares de pedido e resposta, treine com LoRA ou QLoRA e compare as respostas de antes e de depois em pedidos que o modelo não estudou.
+
+![O fim de um fine-tuning: o erro na prova e as respostas de antes e de depois, lado a lado](docs/guia/img/ajuste-fim.png)
+
+O mesmo catálogo tem 26 **bases de dados abertas**, com prévia, colunas explicadas, licença em linguagem simples e a citação pronta. Uma base vira bloco com um clique.
+
+![O catálogo de dados abertos, com a prévia da base de vinhos](docs/guia/img/abertos-dados.png)
 
 ## O que dá para fazer
 
 | | |
 |---|---|
-| **SLMs em três passos** | Diga o que ele vai criar (textos, imagens, sons, vídeos ou decisões), escolha os dados e treine, do zero ou por fine-tuning de um SLM seu. A receita do treino mostra cada técnica usada |
+| **SLMs em três passos** | Diga o que ele vai criar (textos, imagens, sons, vídeos ou decisões), escolha os dados e treine, do zero ou por fine-tuning de um SLM seu. Um guia mostra como devem ser os dados |
+| **Receita editável** | Otimizador, taxa, agenda, camadas e outras técnicas, com o que esperar de cada mudança. Duas versões podem ser comparadas lado a lado |
 | **Modelos de tabela e de série** | Ensinar com CSV ou Excel e comparar sempre com a resposta mais simples possível |
 | **Decisões** | Trabalhar a tabela, aplicar regras e otimizar; a tela diz se a resposta é comprovadamente a melhor |
-| **Agentes** | Conversar com o seu fluxo. O núcleo que decide é um SLM treinado por você, ou um LLM aberto pelo Ollama, com prompt de sistema, memória, grafo de conhecimento, servidores MCP e outros agentes por A2A |
+| **Agentes** | Conversar com o seu fluxo. O núcleo que decide é um SLM treinado por você, ou um LLM aberto, do catálogo ou do seu Ollama, com prompt de sistema, memória, grafo de conhecimento, servidores MCP e outros agentes por A2A |
+| **Modelos e dados abertos** | Baixar um LLM que rode no seu computador, fazer fine-tuning dele e treinar os seus modelos com bases abertas |
 | **Levar o trabalho** | Salvar o projeto inteiro em um arquivo `.arqueia`, ou baixar o modelo com um programa em Python que o usa sem a Arqueia |
 
-Doze exemplos já vêm prontos para mexer. Os dados deles são inventados.
+Treze exemplos já vêm prontos para mexer. Os dados deles são inventados.
 
 ## Instalar
 
@@ -95,12 +119,14 @@ O programa ainda não tem assinatura digital, então o Windows pode mostrar o av
 
 ## Privacidade
 
-Seus dados e modelos ficam no seu computador, e a Arqueia não coleta estatísticas de uso. Algo só sai dele se você ligar uma ferramenta ou um agente de fora e permitir. Antes, a tela mostra o comando ou o endereço e o que será enviado.
+Seus dados e modelos ficam no seu computador, e a Arqueia não coleta estatísticas de uso. Algo só sai dele se você ligar uma ferramenta ou um agente de fora e permitir. Antes, a tela mostra o comando ou o endereço e o que será enviado. O catálogo só usa a internet para baixar o que você pedir, sem enviar nada seu.
 
 ## Limites
 
 - Os modelos criados aqui são pequenos. Imitam bem um assunto, mas não conversam sobre tudo como os grandes.
-- O fine-tuning vale entre SLMs criados aqui. Ainda não há fine-tuning de modelos abertos nem uso de placa de vídeo.
+- Os LLMs abertos usam a placa de vídeo, se houver. Os modelos criados aqui treinam só no processador.
+- O fine-tuning de modelos abertos vale para quatro deles, de até 3 bilhões de parâmetros, e baixa à parte alguns GB de peças de treino. Só placas NVIDIA o aceleram: no processador, pode levar horas.
+- LLMs pequenos erram. O agente mostra quais blocos usou, para você conferir.
 - Só há versão para Windows.
 
 ## Rodar a partir do código
@@ -121,6 +147,13 @@ node tests/tela/slm.mjs                            # SLM em três passos
 node tests/tela/criar-midia.mjs                    # treinar imagem, som e vídeo
 node tests/tela/nucleo.mjs                         # núcleo do agente
 node tests/tela/foco.mjs                           # Resultados conforme o bloco
+node tests/tela/receita.mjs                        # receita, camadas e prompt de sistema
+node tests/tela/personalizar.mjs                   # personalizar o Transformer e comparar versões
+node tests/tela/guia-dados.mjs                     # guia dos dados de um SLM
+node tests/tela/avaliacoes.mjs                     # Gostei, Não gostei e a aba Avaliações
+node tests/tela/abas.mjs                           # abas dos projetos
+node tests/tela/catalogo.mjs                       # modelos e dados abertos, e fine-tuning
+node tests/tela/exibir.mjs                         # menu Exibir, fios e Organizar
 node tests/tela/tamanhos.mjs claro 1               # monitores, em três partes: 1, 2 e 3
 node docs/guia/gerar.mjs                           # prints e guia em PDF
 uv run --group build python empacotar/montar.py    # portátil (em zip e já aberto), instalador e SHA-256 em dist/

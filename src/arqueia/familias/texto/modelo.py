@@ -189,8 +189,11 @@ class ModeloTexto:
         return x @ self.tabela_saida() + self.w[f"{self.fim['id']}.vies"]
 
     # ------------------------------------------------------------ volta
-    def aprender(self, ids: np.ndarray, alvos: np.ndarray) -> float:
-        """Ida e volta de um lote. ``alvos`` com -1 não contam. Deixa os gradientes em ``self.g``."""
+    def aprender(self, ids: np.ndarray, alvos: np.ndarray, suaviza: float = 0.0, desde: int = 0) -> float:
+        """Ida e volta de um lote. ``alvos`` com -1 não contam. Deixa os gradientes em ``self.g``.
+
+        ``suaviza``: parte da chance pedida que é dividida entre os tokens a partir de ``desde``. O erro devolvido é sempre o comum, comparável com o da prova.
+        """
         self.g.clear()
         z = self.ida(ids)
         vale = alvos >= 0
@@ -200,7 +203,9 @@ class ModeloTexto:
         b, t = np.nonzero(vale)
         certo = pr[b, t, alvos[b, t]]
         erro = float(-np.log(np.maximum(certo, 1e-12)).mean())
-        pr[b, t, alvos[b, t]] -= 1
+        pr[b, t, alvos[b, t]] -= F(1 - suaviza)
+        if suaviza:
+            pr[..., desde:] -= F(suaviza / (self.vocab - desde))
         pr *= vale[..., None] / F(n)
         self._voltar(pr.astype(F, copy=False))
         return erro

@@ -1,15 +1,15 @@
 /* Dados: trazer arquivos, prévia e as colunas que cada bloco tem à disposição. */
 import { api, avisar, esc, escolherArquivos, ic, num, plural, recado, tentar, valor } from "./base.js";
-import { P } from "./projeto.js";
+import { cat, P } from "./projeto.js";
 import { S, mudou } from "./estado.js";
+import { botaoDados, fonteHtml } from "./abertos/fonte.js";
 
 const previas = {}, pedindo = {};
-export const ACEITA = { tabela: ".csv,.tsv,.txt,.xlsx,.xlsm", serie: ".csv,.tsv,.txt,.xlsx,.xlsm", decisoes: ".csv,.tsv,.txt,.xlsx,.xlsm", textos: ".txt,.md", midia: ".png,.jpg,.jpeg,.bmp,.webp,.wav,.gif,.zip" };
-const AJUDA = { tabela: "CSV ou Excel. A primeira linha traz os títulos.", serie: "CSV ou Excel, com um valor por período.", textos: "Arquivos .txt ou .md. Quanto mais texto, melhor.", decisoes: "CSV ou Excel com duas colunas: o pedido e o bloco que atende.", midia: "O nome da pasta, ou o começo do nome do arquivo, vira o tipo." };
-const QUER = { imagem: [".png,.jpg,.jpeg,.bmp,.webp,.zip", "Muitos PNG ou JPG, ou um zip."], som: [".wav,.zip", "Muitos WAV curtos, ou um zip."], video: [".gif,.zip", "Muitos GIF curtos, ou um zip."] };
-const aceita = (n) => (n.tipo === "midia" ? QUER[n.params.quer][0] : ACEITA[n.tipo]), ajudaDe = (n) => (n.tipo === "midia" ? `${QUER[n.params.quer][1]} ${AJUDA.midia}` : AJUDA[n.tipo]);
+const PLANILHA = [".csv", ".tsv", ".xlsx", ".xlsm"], MIDIA = ["imagem", "som", "video"], AJUDA = { tabela: "CSV ou Excel. A primeira linha traz os títulos.", serie: "CSV ou Excel, com um valor por período." };
+/* O que cada bloco aceita. Nos dados de um SLM, quem diz é o motor. */
+const aceita = (n) => (AJUDA[n.tipo] ? [...PLANILHA, ".txt"] : [...new Set(cat.entradas.filter((e) => e.tipo === n.tipo && (n.tipo !== "midia" || e.k === n.params.quer)).flatMap((e) => e.aceita))]).join();
 /* O que os arquivos são vale mais que o que estava marcado. */
-const acertar = (n, p) => { if (n?.tipo === "midia" && QUER[p?.desc?.tipo]) n.params.quer = p.desc.tipo; };
+const acertar = (n, p) => { if (n?.tipo === "midia" && MIDIA.includes(p?.desc?.tipo)) n.params.quer = p.desc.tipo; };
 export const guardarPrevia = (n, p) => { previas[chave(n)] = p; };
 const chave = (n) => `${P.id}/${n.params.arquivo}/${n.tipo}`;
 export const previaDe = (n) => (n.params.arquivo ? previas[chave(n)] : null);
@@ -32,35 +32,36 @@ export function colunasPara(n) {
   return t ? t.nomes.map((c) => ({ nome: c, tipo: t.tipos[c] })) : null;
 }
 export async function trazer(n, arquivos) {
-  if (!arquivos.length) return;
+  if (!arquivos.length) return false;
   const f = new FormData();
   arquivos.forEach((a) => f.append("arquivos", a, a.webkitRelativePath || a.name));
   recado(arquivos.length > 1 ? `Lendo ${arquivos.length} arquivos…` : `Lendo ${arquivos[0].name}…`);
   const r = await tentar(() => api(`/projetos/${P.id}/dados?tipo=${n.tipo}`, { corpo: f }));
-  if (!r || !P.no(n.id)) return;
+  if (!r || !P.no(n.id)) return false;
   P.guardar();
   n = P.no(n.id);
-  n.params.arquivo = r.arquivo;
+  n.params.arquivo = r.arquivo; n.params.fonte = null;
   if (n.tipo === "serie") Object.assign(n.params, { valor: null, data: null });
   if (!n.nome) n.nome = arquivos[0].name.replace(/\.[^.]+$/, "").slice(0, 40);
   previas[chave(n)] = r.previa; acertar(n, r.previa);
   mudou(); avisar("selecao");
   const p = r.previa;
   recado(n.tipo === "decisoes" ? `${plural(p.resumo.linhas, "exemplo de decisão pronto", "exemplos de decisão prontos")} para uso.` : p.tipo === "tabela" ? `${plural(p.resumo.linhas, "linha", "linhas")} e ${plural(p.nomes.length, "coluna", "colunas")} prontas para uso.` : p.tipo === "midia" ? `${p.desc.exemplos} exemplos, de ${plural(p.desc.rotulos.length, "tipo", "tipos")}.` : `${num(p.palavras, 0)} palavras prontas para uso.`);
+  return true;
 }
 export const escolher = async (n) => trazer(n, await escolherArquivos(aceita(n), ["midia", "textos"].includes(n.tipo)));
 /* Dados que acompanham o programa, para experimentar antes de ter os seus. */
-export async function usarExemplo(id) {
-  const n = P.no(id), qual = n.tipo === "textos" ? "texto" : n.params.quer, r = await tentar(() => api(`/projetos/${P.id}/dados/exemplo?qual=${qual}`, { method: "POST" }));
+export async function usarExemplo(id, qual) {
+  const r = await tentar(() => api(`/projetos/${P.id}/dados/exemplo?qual=${qual}`, { method: "POST" }));
   if (!r || !P.no(id)) return;
   P.guardar();
-  Object.assign(P.no(id).params, { arquivo: r.arquivo }); P.no(id).nome = r.nome;
+  Object.assign(P.no(id).params, { arquivo: r.arquivo, fonte: null }); P.no(id).nome = r.nome;
   previas[chave(P.no(id))] = r.previa;
   mudou(); avisar("selecao");
   recado(`Exemplo “${r.nome}” pronto para uso.`);
 }
 /* Um arquivo solto no canvas vira o bloco certo. */
-export function tipoDoArquivo(nome) { const e = `.${nome.split(".").pop().toLowerCase()}`; return [".csv", ".tsv", ".xlsx", ".xlsm"].includes(e) ? "tabela" : [".txt", ".md"].includes(e) ? "textos" : ACEITA.midia.split(",").includes(e) ? "midia" : e === ".arqueia" ? "projeto" : null; }
+export function tipoDoArquivo(nome) { const e = `.${nome.split(".").pop().toLowerCase()}`; return PLANILHA.includes(e) ? "tabela" : [".txt", ".md"].includes(e) ? "textos" : cat.entradas.some((q) => q.tipo === "midia" && q.aceita.includes(e)) ? "midia" : e === ".arqueia" ? "projeto" : null; }
 
 /* ---------------------------------------------------------------- mostrar */
 export const tabelaHtml = (nomes, tipos, linhas, classe = "") => `<div class="rolavel"><table class="compacta dados ${classe}"><thead><tr>${nomes.map((c) => `<th class="${tipos[c] === "numero" ? "num" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody>${linhas.map((l) => `<tr>${l.map((v, i) => `<td class="${tipos[nomes[i]] === "numero" ? "num" : ""}">${v === null ? '<span class="sec">vazio</span>' : esc(valor(v))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
@@ -79,12 +80,12 @@ addEventListener("click", (e) => { const b = e.target.closest?.("[data-wav]"); i
 setInterval(() => { if (document.hidden) return; document.querySelectorAll("[data-quadros]").forEach((q) => { q.qs ||= JSON.parse(q.dataset.quadros); if (q.qs.length < 2) return; q.i = ((q.i ?? 0) + 1) % (q.qs.length + 2); const k = q.qs[Math.min(q.i, q.qs.length - 1)]; [...q.firstElementChild.children].forEach((c, i) => { c.style.background = k[i]; }); }); }, 170);
 
 export function secaoDados(n) {
-  const p = previaDe(n), solta = `<button class="solta-aqui" data-trazer>${ic("subir")}<b>${n.params.arquivo ? "Trocar arquivo" : "Escolher arquivo"}</b><small>${ajudaDe(n)}</small></button>`;
-  if (!n.params.arquivo) return n.tipo === "decisoes" ? `${solta}<p class="sec">Ou deixe a Arqueia criar: escolha o agente e clique em <b>Criar um SLM que decide</b>.</p>` : ["textos", "midia"].includes(n.tipo) ? `${solta}<button class="botao" data-exemplo-pronto="${n.id}">${ic("novo")}Usar um exemplo pronto</button>` : solta;
+  const p = previaDe(n), solta = `<button class="solta-aqui" data-trazer>${ic("subir")}<b>${n.params.arquivo ? "Trocar arquivo" : "Escolher arquivo"}</b><small>${AJUDA[n.tipo] || ""}</small></button>`;
+  if (!n.params.arquivo) return `${solta}${botaoDados(n)}`;
   if (!p) { pedirPrevia(n); return `<p class="sec">Abrindo os dados…</p>`; }
   if (p.erro) return `<div class="problema">${esc(p.erro)}</div>${solta}`;
-  if (n.tipo === "decisoes") return `<div class="linha entre"><b>${plural(p.resumo.linhas, "exemplo", "exemplos")}</b><span class="linha junta"><button class="botao mini-b principal" data-ver-dados>${ic("planilha")}Abrir dados</button><button class="botao mini-b" data-trazer>Trocar</button></span></div><p class="sec">Cada linha tem um pedido e o bloco que o atende. Corrija, acrescente do seu jeito de falar e treine de novo.</p><div class="cols-resumo">${p.resumo.colunas.filter((c) => c.nome === "usar").map((c) => coluna(c, p.resumo.linhas)).join("")}</div>`;
+  if (n.tipo === "decisoes") return `<div class="linha entre"><b>${plural(p.resumo.linhas, "exemplo", "exemplos")}</b><span class="linha junta"><button class="botao mini-b principal" data-ver-dados>${ic("planilha")}Abrir dados</button><button class="botao mini-b" data-trazer>Trocar</button></span></div>${fonteHtml(n)}<p class="sec">Cada linha tem um pedido e o bloco que o atende. Corrija, acrescente do seu jeito de falar e treine de novo.</p><div class="cols-resumo">${p.resumo.colunas.filter((c) => c.nome === "usar").map((c) => coluna(c, p.resumo.linhas)).join("")}</div>`;
   const topo = p.tipo === "tabela" ? `<b>${plural(p.resumo.linhas, "linha", "linhas")}, ${plural(p.nomes.length, "coluna", "colunas")}</b>` : p.tipo === "midia" ? `<b>${p.desc.exemplos} exemplos</b>` : `<b>${num(p.palavras, 0)} palavras em ${num(p.linhas, 0)} linhas</b>`;
   const corpo = p.tipo === "tabela" ? `${p.resumo.avisos.map((a) => `<p class="aviso-texto">${esc(a)}</p>`).join("")}<div class="cols-resumo">${p.resumo.colunas.slice(0, 6).map((c) => coluna(c, p.resumo.linhas)).join("")}</div>` : p.tipo === "midia" ? `${p.desc.ruins ? `<p class="aviso-texto">${p.desc.ruins} arquivos não puderam ser lidos.</p>` : ""}<div class="amostras">${p.exemplos.slice(0, 6).map((e) => `<figure>${exemploMidia(e)}<figcaption>${esc(e.rotulo)}</figcaption></figure>`).join("")}</div><p class="sec">Cada exemplo virou ${p.desc.tamanho} tokens, escolhidos entre ${p.pedacos}. O tamanho é pequeno de propósito: é o que um computador comum aprende em minutos.</p>` : `<div class="escrito trecho">${esc(p.comeco.slice(0, 260))}…</div>`;
-  return `<div class="linha entre">${topo}<span class="linha junta"><button class="botao mini-b principal" data-ver-dados>${ic("planilha")}Abrir dados</button><button class="botao mini-b" data-trazer>Trocar</button></span></div>${corpo}`;
+  return `<div class="linha entre">${topo}<span class="linha junta"><button class="botao mini-b principal" data-ver-dados>${ic("planilha")}Abrir dados</button><button class="botao mini-b" data-trazer>Trocar</button><button class="botao mini-b" data-dados-abertos="${n.id}" aria-label="Dados abertos" data-dica="Trocar por dados abertos">${ic("globo")}</button></span></div>${fonteHtml(n)}${corpo}`;
 }

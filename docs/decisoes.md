@@ -1,6 +1,6 @@
 # Registro de decisões
 
-Atualizado em 2026-12-21.
+Atualizado em 2026-12-22.
 
 ## Confirmadas
 
@@ -72,6 +72,26 @@ Atualizado em 2026-12-21.
 | D-64 | O prompt de sistema é do agente. O LLM o segue, e a tela avisa que o SLM que decide não o lê, em vez de deixar a pessoa supor |
 | D-65 | O bloco se chama SLM e começa por “O que ele vai criar?”. O que ele cria vem dos dados ligados, então a pergunta escolhe o bloco de dados |
 | D-66 | A receita do treino mostra só o que o código faz, com os valores que vêm do motor. LoRA fica fora: em modelos deste tamanho, treinar todos os pesos já leva segundos |
+| D-67 | A receita passa a ser editável. O motor declara cada técnica, com limites, padrão e aviso, e a tela lê essa lista. Valor igual ao recomendado não entra na assinatura, então as versões da 0.2.1 continuam valendo |
+| D-68 | Avaliações não entram no treino sozinhas. Ficam em `dados/avaliacoes.json`, dentro do projeto, e vão no arquivo `.arqueia`, com aviso ao salvar. Isto muda a D-63: “Não era isso?” guarda, e a pessoa decide quando ensinar |
+| D-69 | Um “Gostei” vale 3 exemplos, e uma correção, 6. O 3 foi medido ([pesquisa](../specs/006-personalizar-e-ensinar/pesquisa.md)) |
+| D-70 | Um em cada cinco pedidos avaliados fica para a prova, escolhido pelo próprio texto. O SLM nunca o estuda, e a tela só compara versões com 10 ou mais |
+| D-71 | Com LLM aberto, as respostas certas podem ir como exemplos no prompt. Começa desligado e mostra o custo em tokens |
+| D-72 | O SLM de textos tem prompt de sistema quando estudou a coluna instrução. A tela mostra o que ele estudou e testa com e sem. Isto completa a D-64, que continua valendo para o SLM que decide |
+| D-73 | Personalizar trabalha em um rascunho. O canvas e as versões só mudam quando a pessoa pede, e a conferência é a mesma do canvas |
+| D-74 | O número de camadas é um controle de 1 a 8. O padrão continua 2 |
+| D-75 | Fios retos por padrão, como no Desata, e curvos a um clique. Preferências de Exibir ficam no computador, e não no projeto |
+| D-76 | Os projetos abertos ficam em abas, como no Desata. Fechar a aba não apaga o projeto |
+| D-77 | O tema muda só no sol e na lua do alto, e não no menu Exibir |
+| D-78 | Os LLMs abertos rodam em um motor próprio, o llama.cpp, dentro do pacote. O Ollama continua aceito, mas ninguém precisa dele |
+| D-79 | O catálogo de modelos é uma lista fechada e testada, só com licenças Apache 2.0 e MIT |
+| D-80 | O catálogo lê o computador e dá um selo a cada modelo. A leitura não sai do computador, e Não recomendado avisa sem proibir |
+| D-81 | Fine-tuning de modelos abertos por LoRA ou QLoRA. As peças de treino são um download à parte, só para quem usar |
+| D-82 | O fine-tuning repete parte do que o modelo já sabia fazer com ferramentas, porque um treino curto apagava isso |
+| D-83 | O catálogo de dados só tem bases com licença declarada. A licença e a citação acompanham os dados no projeto |
+| D-84 | Os dois catálogos seguem o desenho de Dados públicos do Brasil, do Desata |
+| D-85 | Tudo da spec 007 entra na 0.2.2, por decisão de 2026-12-22 |
+| D-86 | Sem LLM, o agente entende datas do pedido (hoje, amanhã, sexta, dia 24, 24/12) e responde com a linha daquele dia. Em um bloco Calcular quantos, “quantos” é a quantidade calculada, e não o número de linhas. Data fora da tabela ou da previsão é dita como tal, sem trocar por outra |
 
 ## Hipóteses a validar
 

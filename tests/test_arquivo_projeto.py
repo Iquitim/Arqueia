@@ -94,7 +94,7 @@ def test_pela_tela(tmp_path):
     with TestClient(app, base_url="http://127.0.0.1:4777", headers={"origin": "http://127.0.0.1:4777"}) as c:
         c.get("/entrar?c=chave")
         pid = c.post("/api/projetos", json={"exemplo": "oficina"}).json()["id"]
-        assert c.post(f"/api/projetos/{pid}/salvar", json={}).json() == {"baixar": True} and c.post("/api/arquivos/abrir").json() == {"enviar": True}
+        assert c.post(f"/api/projetos/{pid}/salvar", json={}).json()["baixar"] and c.post("/api/arquivos/abrir").json() == {"enviar": True}
         lab, j = app.state.lab, Falsa()
         lab.janela = j
         assert c.post(f"/api/projetos/{pid}/salvar", json={}).json() == {"cancelado": True} and j.pedido == ("Planejar o dia", "")

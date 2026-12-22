@@ -32,6 +32,9 @@ export function recado(texto, acao) {
   r.textContent = texto;
   if (acao) { const b = document.createElement("button"); b.textContent = acao.nome; b.onclick = () => { r.classList.add("oculto"); acao.faz(); }; r.append(b); }
   r.classList.remove("oculto");
+  /* Uma caixa de diálogo cobre a página inteira. Como popover, o aviso aparece por cima dela. */
+  if (r.matches(":popover-open")) r.hidePopover();
+  if ($("dialog[open]")) { r.popover = "manual"; r.showPopover(); } else r.removeAttribute("popover");
   clearTimeout(relogio);
   relogio = setTimeout(() => r.classList.add("oculto"), acao ? 7000 : 2500 + texto.length * 45);
 }

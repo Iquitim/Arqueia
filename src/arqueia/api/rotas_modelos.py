@@ -10,6 +10,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from arqueia.api.comum import Lab, baixar
+from arqueia.dominio.grafo import Fio, No
 from arqueia.erros import ErroArqueia
 from arqueia.exportar.pacote import montar
 from arqueia.familias.midia import pedacos as md
@@ -17,7 +18,9 @@ from arqueia.familias.serie import modelo as serie
 from arqueia.familias.tabela import explicar
 from arqueia.familias.texto import decidir as dc
 from arqueia.familias.texto import dentro, espaco
+from arqueia.familias.texto import instrucoes as it
 from arqueia.familias.texto.amostragem import Amostragem
+from arqueia.servico import conferencia
 from arqueia.servico.modelos import Pronto
 
 rotas = APIRouter(prefix="/projetos/{pid}/modelos")
@@ -31,17 +34,25 @@ class Usar(BaseModel):
     n: int
 
 
+class Rascunho(BaseModel):
+    """As peças de dentro do modelo, como ficariam."""
+
+    nos: list[No] = Field(max_length=60)
+    fios: list[Fio] = Field(max_length=200)
+
+
 class Ver(BaseModel):
     """Pedido da tela Explorar. ``qual``: número da versão, ``rascunho`` ou ``uso``."""
 
     qual: str = Field(default="uso", pattern=r"^(uso|rascunho|\d{1,6})$")
-    o: Literal["ficha", "desenho", "conta", "caso", "mapa", "olhar", "escrever", "gerar", "espaco", "perto", "frase", "decidir"] = "ficha"
+    o: Literal["ficha", "desenho", "conta", "caso", "mapa", "olhar", "escrever", "gerar", "espaco", "perto", "frase", "decidir", "instruir"] = "ficha"
     peca: str = ""
     arvore: int = 0
     caso: dict[str, Any] = Field(default_factory=dict)
     x: str = ""
     y: str | None = None
     texto: str = Field(default="", max_length=20_000)
+    prompt: str = Field(default="", max_length=4_000)
     fora: list[str] = Field(default_factory=list, max_length=200)
     pos: int = 0
     cabeca: int = 0
@@ -81,6 +92,12 @@ def testar(lab: Lab, pid: str, cap: str) -> list[dict[str, Any]]:
 @rotas.get("/{cap}/custo")
 def custo(lab: Lab, pid: str, cap: str) -> dict[str, Any]:
     return lab.modelos.custo(pid, lab.grafo(pid), cap)
+
+
+@rotas.get("/{cap}/conferencia")
+def conferir_dados(lab: Lab, pid: str, cap: str) -> dict[str, Any]:
+    """O que há de bom e de ruim nos dados ligados, e como ele vai ler alguns exemplos."""
+    return conferencia.conferir(lab.modelos, pid, lab.grafo(pid), cap)
 
 
 @rotas.post("/{cap}/treinar")
@@ -123,16 +140,31 @@ def desenho(lab: Lab, pid: str, cap: str, n: int) -> dict[str, Any]:
     return {k: f[k] for k in ("desenho", "params", "fonte")}
 
 
+@rotas.get("/{cap}/comparar")
+def comparar(lab: Lab, pid: str, cap: str, a: int, b: int) -> dict[str, Any]:
+    return lab.modelos.comparar(pid, cap, a, b)
+
+
+@rotas.post("/{cap}/rascunho")
+def rascunhar(lab: Lab, pid: str, cap: str, r: Rascunho) -> dict[str, Any]:
+    return lab.modelos.rascunhar(pid, lab.grafo(pid), cap, r.nos, r.fios)
+
+
 @rotas.get("/{cap}/versoes/{n}/exportar")
 def exportar(lab: Lab, pid: str, cap: str, n: int) -> Response:
     f = lab.modelos.ficha(pid, cap, n)
-    return baixar(montar(f, lab.dep.pesos(pid, cap, n)), f"{f['nome']} v{n}.zip", "application/zip")
+    return baixar(montar(f, lab.dep.pesos(pid, cap, n), _prompt(lab, pid, cap)), f"{f['nome']} v{n}.zip", "application/zip")
+
+
+def _prompt(lab: Any, pid: str, cap: str) -> str:
+    n = next((n for n in lab.grafo(pid).nos if n.id == cap), None)
+    return str(n.params.get("prompt", "")) if n else ""
 
 
 # ---------------------------------------------------------------- explorar
 @rotas.post("/{cap}/ver")
 def ver(lab: Lab, pid: str, cap: str, v: Ver) -> Any:
-    m = lab.modelos.pegar(pid, cap, v.qual)
+    m = lab.modelos.pegar(pid, cap, v.qual).com_prompt(v.prompt)
     if v.o == "ficha":
         f = {k: m.ficha.get(k) for k in ("familia", "nome", "modelo", "medidas", "leitura", "n", "params")}
         if m.modelo.get("escritos"):
@@ -172,7 +204,9 @@ def _texto(m: Pronto, v: Ver) -> Any:
     if m.midia:
         return _midia(m, v, semente)
     assert m.dic
-    ids = dc.codificar(m.dic, v.texto, m.rede.contexto, m.decisoes["sep"]) if m.decisoes else m.dic.codificar(v.texto)
+    ids = dc.codificar(m.dic, v.texto, m.rede.contexto, m.decisoes["sep"]) if m.decisoes else m.dic.codificar(m.entrada(v.texto))
+    if v.o == "instruir":
+        return _instruir(m, v, semente)
     if not v.texto.strip():
         raise ErroArqueia("Escreva ao menos uma palavra.")
     if v.o == "decidir" and not m.decisoes or v.o == "escrever" and m.decisoes:
@@ -187,9 +221,29 @@ def _texto(m: Pronto, v: Ver) -> Any:
             return espaco.frase(m.rede, ids, m.dic.lista, v.fora)
         if v.o == "conta":
             return dentro.conta(m.rede, ids, m.dic.lista, v.fora, v.peca, v.pos, v.cabeca, v.amostragem)
-        saiu = m.rede.escrever(ids, v.quantos, v.amostragem, semente, parar=m.dic.indice.get("\n"))
-    inteiro, antes = m.dic.juntar(ids + saiu), m.dic.juntar(ids)
-    return {"comeco": antes, "texto": inteiro[len(antes) :], "desconhecidas": [p for p, i in zip(m.dic.cortar(v.texto), ids, strict=True) if i == 0][:10]}
+        return _escrever(m, v, semente)
+
+
+def _escrever(m: Pronto, v: Ver, semente: int) -> dict[str, Any]:
+    """Quem chama já tem a trava. O prompt é lido, mas não aparece na resposta."""
+    assert m.dic
+    dele, ids = m.dic.codificar(v.texto), m.dic.codificar(m.entrada(v.texto))
+    saiu = m.rede.escrever(ids, v.quantos, v.amostragem, semente, parar=m.dic.indice.get("\n"))
+    inteiro, antes = m.dic.juntar(dele + saiu), m.dic.juntar(dele)
+    return {"comeco": antes, "texto": inteiro[len(antes) :], "desconhecidas": [p for p, i in zip(m.dic.cortar(v.texto), dele, strict=True) if i == 0][:10], "tokens": [len(ids), len(saiu)]}
+
+
+def _instruir(m: Pronto, v: Ver, semente: int) -> dict[str, Any]:
+    """O mesmo começo, com e sem o prompt, e o que há de estranho nele."""
+    if m.decisoes:
+        raise ErroArqueia("O SLM que decide não lê prompt de sistema.")
+    assert m.dic
+    out: dict[str, Any] = it.analisar(m.prompt, m.modelo.get("instrucoes"), m.dic, m.rede.contexto, v.texto)
+    if v.texto.strip():
+        with m.trava:
+            out["com"], out["sem"] = _escrever(m, v, semente)["texto"], _escrever(m.com_prompt(""), v, semente)["texto"]
+        out["mudou"] = out["com"].strip() != out["sem"].strip()
+    return out
 
 
 def _midia(m: Pronto, v: Ver, semente: int) -> Any:

@@ -197,6 +197,25 @@ def _forma(tipo: str, cx: float, cy: float, t: float, lado: int) -> np.ndarray:
     return (y >= cy - t) & (y <= cy + t * 0.8) & (dx <= (y - cy + t) * 0.56)
 
 
+ESTILOS = {
+    "": ["{n}, seu pedido da região {r} chega às {h}."],
+    "formal": ["Prezado(a) {n}, informamos que a entrega na região {r} está prevista para {h}. Atenciosamente, a central.", "Prezado(a) {n}, comunicamos que o pedido da região {r} será entregue até {h}. Atenciosamente, a central."],
+    "informal": ["E aí, {n}! Seu pedido da região {r} chega lá pelas {h}. Valeu!", "Fala, {n}! A entrega na região {r} rola até {h}. Valeu!"],
+    "curto": ["{n}: {r}, {h}.", "{n}, {r}, até {h}."],
+    "animado": ["Oba, {n}! Boas notícias! Seu pedido está a caminho da região {r} e chega até {h}!", "Oba, {n}! Que alegria! A região {r} recebe a entrega até {h}!"],
+}
+
+
+def estilos(n: int = 4000) -> list[dict[str, str]]:
+    """O mesmo aviso escrito de quatro jeitos, e de um jeito neutro quando não há instrução."""
+    r, quais, out = np.random.default_rng(29), list(ESTILOS), []
+    for _ in range(n):
+        i = str(r.choice(quais, p=[0.12, 0.22, 0.22, 0.22, 0.22]))
+        v = {"n": str(r.choice(NOMES + MAIS)), "r": str(r.choice(list(REGIOES))), "h": f"{r.integers(8, 21)}h"}
+        out.append({"instrução": i, "entrada": f"Cliente: {v['n']}. Região: {v['r']}. Horário: {v['h']}. Mensagem:", "resposta": str(r.choice(ESTILOS[i])).format(**v)})
+    return out
+
+
 def desenhos(n: int = 1600) -> list[tuple[str, bytes]]:
     r = np.random.default_rng(7)
     out = []

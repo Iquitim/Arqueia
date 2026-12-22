@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from arqueia import __version__
-from arqueia.api import rotas_agente, rotas_arquivo, rotas_dados, rotas_modelos, rotas_projetos
+from arqueia.api import rotas_abertos, rotas_agente, rotas_arquivo, rotas_dados, rotas_modelos, rotas_projetos
 from arqueia.config import Pastas
 from arqueia.erros import ErroArqueia
 from arqueia.servico.laboratorio import Laboratorio
@@ -99,7 +99,7 @@ def criar(pastas: Pastas, chave: str | None = None) -> FastAPI:
         r.set_cookie(COOKIE, chave, httponly=True, samesite="strict", path="/")
         return r
 
-    for m in (rotas_projetos, rotas_dados, rotas_arquivo, rotas_modelos, rotas_agente):
+    for m in (rotas_projetos, rotas_dados, rotas_arquivo, rotas_modelos, rotas_agente, rotas_abertos):
         app.include_router(m.rotas, prefix="/api")
     app.mount("/", StaticFiles(directory=Path(str(files("arqueia") / "web")), html=True))
     return app

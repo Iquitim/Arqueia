@@ -68,10 +68,16 @@ def consultar(t: Tabela, a: dict[str, Any]) -> str:
             quais &= {"=": col == q, ">": col > q, "<": col < q, ">=": col >= q, "<=": col <= q}.get(op, col == q)
         else:
             quais &= np.array([simples(x) == simples(str(v)) for x in col])
-    t = t.pegar(np.nonzero(quais)[0])
+    if not quais.any() and t.n and a.get("filtros"):
+        cond = " e ".join(f"{f.get('coluna')} {f.get('op', '=')} {f.get('valor')}" for f in a["filtros"])
+        return f"Nenhuma linha com {cond}. O que há na tabela: " + "; ".join(_coluna(t, c) for c in dict.fromkeys(str(f.get("coluna")) for f in a["filtros"])) + "."
+    t = _em_ordem(t.pegar(np.nonzero(quais)[0]), a)
     op, c = str(a.get("conta") or "listar"), a.get("coluna")
     if op == "contar":
         return f"{num(t.n, 0)} {'linha' if t.n == 1 else 'linhas'}."
+    if op == "valor" and c and t.n == 1:  # “quantos preciso amanhã”: o número pedido vem primeiro, e a linha dele depois
+        resto = ", ".join(f"{k}: {mostrar(v)}" for k, v in t.linha(0).items() if k != c)
+        return f"{c}: {mostrar(t.linha(0)[c])}" + (f" ({resto})." if resto else ".")
     if op != "listar" and t.n == 0:
         return "Nenhuma linha com essas condições."
     if op in ("somar", "media", "maior", "menor"):
@@ -93,6 +99,27 @@ def consultar(t: Tabela, a: dict[str, Any]) -> str:
     return "\n".join([f"{num(t.n, 0)} linhas" + (f", aqui as primeiras {MAX_LINHAS}:" if t.n > MAX_LINHAS else ":"), " | ".join(c.replace("|", "/") for c in t.nomes), *corpo])
 
 
+def _em_ordem(t: Tabela, a: dict[str, Any]) -> Tabela:
+    c = a.get("ordenar_por")
+    if not c or t.n < 2:
+        return t
+    if c not in t.nomes:
+        raise ErroArqueia(f"A tabela não tem a coluna {c}. Colunas: {', '.join(t.nomes)}.")
+    i = np.argsort(t.col[c] if t.tipos[c] == "numero" else np.array([simples(x) for x in t.col[c]]), kind="stable")
+    return t.pegar(i[::-1] if a.get("do_maior") else i)
+
+
+def _coluna(t: Tabela, c: str) -> str:
+    """O que há em uma coluna, em poucas palavras, para o LLM não filtrar por algo que não existe."""
+    if t.tipos[c] == "numero":
+        v = t.col[c][~np.isnan(t.col[c].astype(float))]
+        return f"{c} (número, de {mostrar(float(v.min()))} a {mostrar(float(v.max()))})" if len(v) else c
+    vs = list(dict.fromkeys(str(x)[:30] for x in t.col[c] if x))
+    if t.tipos[c] == "data" and len(vs) > 7:
+        return f"{c} (data, de {min(vs)} a {max(vs)})"
+    return f"{c} ({', '.join(vs[:7])}{', e outros' if len(vs) > 7 else ''})" if vs else c
+
+
 def _linha(t: Tabela, i: int) -> str:
     return ", ".join(f"{c}: {mostrar(v)}" for c, v in t.linha(i).items())
 
@@ -100,9 +127,10 @@ def _linha(t: Tabela, i: int) -> str:
 def _de_tabela(n: No, t: Tabela) -> Ferramenta:
     esq = _esquema({
         "filtros": {"type": "array", "items": _esquema({"coluna": {"type": "string", "enum": t.nomes}, "op": {"type": "string", "enum": ["=", ">", "<", ">=", "<="]}, "valor": {"type": "string"}}, ("coluna", "op", "valor"))},
-        "conta": {"type": "string", "enum": list(OPS)}, "coluna": {"type": "string", "enum": t.nomes, "description": "coluna da conta"},
+        "conta": {"type": "string", "enum": list(OPS), "description": "listar mostra os valores; contar diz só quantas linhas há"}, "coluna": {"type": "string", "enum": t.nomes, "description": "coluna da conta"},
+        "ordenar_por": {"type": "string", "enum": t.nomes}, "do_maior": {"type": "boolean", "description": "true: do maior para o menor"},
     })
-    return Ferramenta(nome_tecnico("consultar", n.rotulo), n.id, n.rotulo, f"Consulta o resultado de {n.rotulo}: {t.n} linhas com as colunas {', '.join(t.nomes[:20])}.", esq, lambda a: consultar(t, a), "tabela", dado=t)
+    return Ferramenta(nome_tecnico("consultar", n.rotulo), n.id, n.rotulo, f"Consulta a tabela {n.rotulo}, com {t.n} linhas. Sem argumentos, traz as linhas{f' (as primeiras {MAX_LINHAS})' if t.n > MAX_LINHAS else ''} já na ordem da tabela. Use filtros só para separar parte delas. Colunas: {'; '.join(_coluna(t, c) for c in t.nomes[:20])}.", esq, lambda a: consultar(t, a), "tabela", dado=t)
 
 
 # ---------------------------------------------------------------- modelos
@@ -121,15 +149,19 @@ def _prever(m: Any, a: dict[str, Any]) -> str:
 
 
 def _serie(m: Any, a: dict[str, Any]) -> str:
-    n = max(1, min(int(a.get("periodos") or 1), len(m.modelo["frente"])))
-    ls = [f"{d}: {num(f)}, entre {num(f - x)} e {num(f + x)}" for d, f, x in zip(m.modelo["nomes_frente"][:n], m.modelo["frente"], m.modelo["faixas"], strict=False)]
-    return ls[0] + "." if n == 1 else "\n".join(f"• {l}" for l in ls)
+    nomes = [str(q) for q in m.modelo["nomes_frente"]]
+    if (dia := a.get("dia")) and dia not in nomes:
+        return f"A previsão vai de {nomes[0]} a {nomes[-1]}, e {dia} está fora dela."
+    n = max(1, min(int(a.get("periodos") or 1), len(nomes)))
+    ls = [f"{d}: {num(f)}, entre {num(f - x)} e {num(f + x)}" for d, f, x in zip(nomes, m.modelo["frente"], m.modelo["faixas"], strict=False)]
+    ls = [ls[nomes.index(dia)]] if dia else ls[:n]
+    return ls[0] + "." if len(ls) == 1 else "\n".join(f"• {l}" for l in ls)
 
 
 def _de_modelo(n: No, m: Any) -> Ferramenta:
     if m.fam == "tabela":
         props = {p["coluna"]: {"type": "number"} if p["tipo"] == "numero" else {"type": "string", "enum": p["valores"]} for p in m.modelo["preparo"]}
-        return Ferramenta(nome_tecnico("prever", n.rotulo), n.id, n.rotulo, f"Prevê {m.modelo['alvo']} para um caso. O que faltar recebe o valor típico.", _esquema(props), lambda a: _prever(m, a), "caso", dado=m)
+        return Ferramenta(nome_tecnico("prever", n.rotulo), n.id, n.rotulo, f"Prevê {m.modelo['alvo']} para um caso novo, descrito no pedido, que não precisa estar em nenhuma tabela. Passe só o que o pedido disser: o que faltar recebe o valor típico.", _esquema(props), lambda a: _prever(m, a), "caso", dado=m)
     if m.fam == "serie":
         return Ferramenta(nome_tecnico("prever", n.rotulo), n.id, n.rotulo, f"Diz a previsão para os próximos períodos, até {len(m.modelo['frente'])}.", _esquema({"periodos": {"type": "integer", "minimum": 1}}), lambda a: _serie(m, a), "serie", dado=m)
     return Ferramenta(nome_tecnico("escrever", n.rotulo), n.id, n.rotulo, "Continua um texto com o modelo pequeno treinado aqui. Ele escreve no estilo do que estudou, e pode inventar.", _esquema({"comeco": {"type": "string"}}, ("comeco",)), lambda a: f"{a.get('comeco', '')} {continuar(m, str(a.get('comeco', '')), 60, 0.4, 7)}", "texto", dado=m)
@@ -179,11 +211,13 @@ def montar(pid: str, g: Grafo, cap: str, fluxo: Fluxo, mudar: Callable[[str, dic
             continue
         try:
             if n.bloco.familia:
-                out.append(_de_modelo(n, fluxo.m.no_fluxo(pid, n.id)))
+                out.append(_de_modelo(n, fluxo.m.no_fluxo(pid, n.id).com_prompt(n.params.get("prompt"))))
                 continue
             s = fluxo.saida(pid, g, n.id)
             if s.tabela is not None:
-                out.append(_de_tabela(n, s.tabela))
+                out.append(f := _de_tabela(n, s.tabela))
+                if s.corpo.get("tipo") == "dimensionar":  # “quantos” pergunta por esta coluna, e não pelo número de linhas
+                    f.extra = {"quantos": s.corpo["recurso"], "soma": "total" in s.corpo}
             elif s.corpo.get("tipo") == "comparar":
                 out.append(_de_comparacao(n, s.corpo))
         except ErroArqueia as e:
@@ -205,7 +239,7 @@ def montar(pid: str, g: Grafo, cap: str, fluxo: Fluxo, mudar: Callable[[str, dic
         elif n.tipo == "conhecimento":
             fatos = [[str(x) for x in f[:3]] for f in n.params["fatos"] if len(f) >= 3]
             nomes = sorted({x for f in fatos for x in (f[0], f[2])})[:60]
-            out.append(Ferramenta(nome_tecnico("perguntar", n.rotulo), n.id, n.rotulo, f"Fatos ligados sobre: {', '.join(nomes)}.", _esquema({"sobre": {"type": "string"}}, ("sobre",)), lambda a, fatos=fatos: perguntar_grafo(fatos, str(a.get("sobre", ""))), "grafo", dado=fatos))
+            out.append(Ferramenta(nome_tecnico("perguntar", n.rotulo), n.id, n.rotulo, f"Diz quem é quem e o que está ligado a quê: quem atende, quem usa, de quem é. Tem fatos sobre: {', '.join(nomes)}.", _esquema({"sobre": {"type": "string"}}, ("sobre",)), lambda a, fatos=fatos: perguntar_grafo(fatos, str(a.get("sobre", ""))), "grafo", dado=fatos))
     vistos: dict[str, int] = {}
     for f in out:
         k = vistos[f.nome] = vistos.get(f.nome, 0) + 1

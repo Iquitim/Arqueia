@@ -327,7 +327,8 @@ def ollama_modelos(base: str = OLLAMA) -> list[str] | None:
         return None
 
 
-def ollama_conversa(modelo: str, falas: list[dict[str, Any]], ferramentas: list[dict[str, Any]], base: str = OLLAMA) -> dict[str, Any]:
+def ollama_conversa(modelo: str, falas: list[dict[str, Any]], ferramentas: list[dict[str, Any]], base: str = OLLAMA) -> tuple[dict[str, Any], list[int] | None]:
+    """(resposta, [tokens lidos, tokens escritos]). A contagem é a do próprio Ollama, e pode faltar."""
     try:
         r = httpx.post(f"{base}/api/chat", json={"model": modelo, "messages": falas, "tools": ferramentas, "stream": False}, timeout=httpx.Timeout(600, connect=3), trust_env=False)
     except httpx.HTTPError as e:
@@ -336,4 +337,6 @@ def ollama_conversa(modelo: str, falas: list[dict[str, Any]], ferramentas: list[
         raise ErroArqueia(f"O Ollama não tem o modelo {modelo}. Baixe com: ollama pull {modelo}")
     if r.status_code != 200:
         raise ErroArqueia(f"O Ollama recusou o pedido: {r.text[:300]}")
-    return r.json()["message"]
+    d = r.json()
+    conta = [d.get("prompt_eval_count"), d.get("eval_count")]
+    return d["message"], conta if all(isinstance(n, int) for n in conta) else None

@@ -1,6 +1,7 @@
 """Usa um modelo de texto exportado da Arqueia. Só depende do NumPy.
 
     python escrever.py "Era uma vez"
+    python escrever.py "Era uma vez" "instrução"
 """
 
 import json
@@ -121,7 +122,8 @@ def notas(m, w, ids):
 
 
 def carregar(pasta):
-    m = json.loads((Path(pasta) / "modelo.json").read_text(encoding="utf-8"))["modelo"]
+    f = json.loads((Path(pasta) / "modelo.json").read_text(encoding="utf-8"))
+    m = {**f["modelo"], "prompt": f.get("prompt", "")}
     with np.load(Path(pasta) / "pesos.npz", allow_pickle=False) as z:
         return m, {k[2:]: z[k] for k in z.files}
 
@@ -169,5 +171,10 @@ if __name__ == "__main__":
     else:
         d = modelo["dicionario"]
         numero = {p: i for i, p in enumerate(d["lista"])}
-        comeco = [numero.get(p, 0) for p in cortar(sys.argv[1] if len(sys.argv) > 1 else d["lista"][2], d)]
-        print(juntar([d["lista"][i] for i in comeco + continuar(modelo, pesos, comeco, parar=numero.get("\n"))], d))
+        texto = sys.argv[1] if len(sys.argv) > 1 else d["lista"][2]
+        # O prompt de sistema entra antes do texto, do mesmo jeito que entrou no treino.
+        prompt = " ".join((sys.argv[2] if len(sys.argv) > 2 else modelo["prompt"]).split()).rstrip(". ")
+        comeco = [numero.get(p, 0) for p in cortar((f"Instrução: {prompt}. " if prompt else "") + texto, d)]
+        saiu = continuar(modelo, pesos, comeco, parar=numero.get("\n"))
+        n = len(cortar(texto, d))
+        print(juntar([d["lista"][i] for i in comeco[len(comeco) - n :] + saiu], d))

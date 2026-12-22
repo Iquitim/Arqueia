@@ -18,10 +18,11 @@ from typing import Any
 
 import numpy as np
 
+from arqueia.dominio.entradas import MAX_ARQUIVOS, MAX_MIDIA_MB, MAX_TIPOS, MIN_EXEMPLOS
 from arqueia.erros import ErroArqueia
 
 IMAGENS, SONS, VIDEOS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}, {".wav"}, {".gif"}
-MAX_ARQUIVOS, MAX_TOTAL = 5000, 300 * 1024 * 1024
+MAX_TOTAL = MAX_MIDIA_MB * 1024 * 1024
 TAXA, FATIA, PULO = 8000, 256, 128
 LADO, CORES, QUADROS, LADO_VIDEO, TIMBRES, SEGUNDOS = 12, 16, 8, 8, 96, 1.5
 
@@ -63,8 +64,8 @@ def importar(arquivos: list[tuple[str, bytes]], lado: int = LADO, cores: int = C
     grupos = {k: [a for a in arquivos if Path(a[0]).suffix.lower() in v] for k, v in (("imagem", IMAGENS), ("som", SONS), ("video", VIDEOS))}
     tipo = max(grupos, key=lambda k: len(grupos[k]))
     lote = grupos[tipo]
-    if len(lote) < 20:
-        raise ErroArqueia(f"Encontrei {len(lote)} arquivos que consigo usar. São precisos ao menos 20 exemplos do mesmo tipo: PNG, JPG, WAV ou GIF.")
+    if len(lote) < MIN_EXEMPLOS:
+        raise ErroArqueia(f"Encontrei {len(lote)} arquivos que consigo usar. São precisos ao menos {MIN_EXEMPLOS} exemplos do mesmo tipo: PNG, JPG, WAV ou GIF.")
     partes, rotulos, ruins = [], [], 0
     ler = {"imagem": lambda b: _pixels(b, lado, 1), "video": lambda b: _pixels(b, LADO_VIDEO, QUADROS), "som": _espectro}[tipo]
     for nome, bruto in lote:
@@ -73,14 +74,14 @@ def importar(arquivos: list[tuple[str, bytes]], lado: int = LADO, cores: int = C
             rotulos.append(_rotulo(nome))
         except (OSError, ValueError, EOFError, wave.Error, SyntaxError):
             ruins += 1
-    if len(partes) < 20:
+    if len(partes) < MIN_EXEMPLOS:
         raise ErroArqueia("A maior parte dos arquivos não pôde ser lida. Confira se são imagens, sons WAV ou GIFs válidos.")
     if tipo == "som":
         n = int(np.clip(np.median([len(p) for p in partes]), 8, int(SEGUNDOS * TAXA / PULO)))
         silencio = np.full((1, partes[0].shape[1]), min(float(p.min()) for p in partes))
         partes = [np.concatenate([p, np.repeat(silencio, max(0, n - len(p)), 0)])[:n] for p in partes]
     livro, ids = _livro(np.stack([p.reshape(-1, p.shape[-1]) for p in partes]), TIMBRES if tipo == "som" else cores)
-    nomes = sorted(set(rotulos))[:40]
+    nomes = sorted(set(rotulos))[:MAX_TIPOS]
     k = len(livro)
     seq = np.column_stack([[k + (nomes.index(r) if r in nomes else 0) for r in rotulos], ids]).astype(np.int16)
     desc = {"tipo": tipo, "livro": np.round(livro, 4).tolist(), "rotulos": nomes, "lado": LADO_VIDEO if tipo == "video" else lado, "quadros": QUADROS if tipo == "video" else 1, "exemplos": len(seq), "tamanho": int(ids.shape[1]), "ruins": ruins}

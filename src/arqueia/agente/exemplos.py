@@ -14,7 +14,7 @@ from arqueia.dominio.grafo import Grafo
 from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia
 from arqueia.familias.texto import decidir as dc
-from arqueia.familias.texto.decidir import COLUNAS, CONVERSAR, CORRECAO
+from arqueia.familias.texto.decidir import COLUNAS, CONVERSAR
 from arqueia.servico.fluxo import Fluxo
 
 POR_MOLDE = 4
@@ -155,10 +155,3 @@ def para_agente(pid: str, g: Grafo, cap: str, fluxo: Fluxo, velhas: Tabela | Non
     tem = [dict(zip(COLUNAS, l, strict=True)) for l in dc.linhas(velhas)] if velhas else []
     ja = {l["usar"] for l in tem}
     return Tabela.de_dicts(tem + [l for l in criar(pecas) if l["usar"] not in ja]), avisos
-
-
-def corrigir(t: Tabela, pedido: str, usar: str) -> Tabela:
-    """Uma correção vale mais que um exemplo: no treino, ela se repete, e nunca vai para a prova."""
-    limpo = dc.limpar(pedido)
-    fica = [l for l in dc.linhas(t) if not (l[2] == CORRECAO and dc.limpar(l[0]) == limpo)]
-    return Tabela.de_dicts([dict(zip(COLUNAS, l, strict=True)) for l in [*fica, (pedido.strip()[:300], usar, CORRECAO)]])

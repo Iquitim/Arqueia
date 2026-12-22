@@ -67,4 +67,4 @@ def main(quais: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["avisos", "historias", "desenhos", "sons", "videos", "decisor-central", "decisor-clientes", "decisor-oficina"])
+    main(sys.argv[1:] or ["avisos", "historias", "estilos", "desenhos", "sons", "videos", "decisor-central", "decisor-clientes", "decisor-oficina"])

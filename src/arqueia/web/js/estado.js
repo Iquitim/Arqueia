@@ -43,20 +43,24 @@ async function acompanhar() {
 export async function atualizar() { const pid = P.id, s = await api(`${base()}/modelos`); if (pid === P.id) { S.sit = s; avisar("situacao"); } }
 
 /* ---------------------------------------------------------------- projeto */
+let abrindo = 0;
 export async function abrirProjeto(id, executar = true) {
   /* Mudanças não salvas em uma janela de dados pertencem ao projeto que vai sair. */
   if (P.id && S.perguntar && !(await S.perguntar())) throw new DOMException("A pessoa desistiu", "AbortError");
   await garantir().catch(() => {});
-  const p = await api(`/projetos/${id}`);
+  const vez = ++abrindo, p = await api(`/projetos/${id}`);
+  if (vez !== abrindo) return; /* outro projeto foi pedido enquanto este vinha */
+  if (P.id && P.id !== id) avisar("saindo");
   carregar(p);
-  Object.assign(S, { sit: {}, saidas: {}, velho: false, treinos: {}, custo: {}, salvando: false });
+  Object.assign(S, { sit: {}, saidas: {}, velho: false, treinos: {}, custo: {}, salvando: false, executando: null });
   sujo = false; for (const k of Object.keys(lentos)) delete lentos[k];
   lembrar("projeto", id);
   avisar("projeto");
   await atualizar();
+  if (P.id !== id) return;
   for (const c of P.capsulas()) if (S.sit[c.id]?.treino && !["concluído", "falhou", "cancelado"].includes(S.sit[c.id].treino.estado)) seguir(c.id);
   await acompanhar();
-  if (executar && P.nos.length && P.capsulas().every((c) => S.sit[c.id].uso || P.familia(c) === "agente")) await correr(true);
+  if (P.id === id && executar && P.nos.length && P.capsulas().every((c) => S.sit[c.id].uso || P.familia(c) === "agente")) await correr(true);
 }
 
 /* ---------------------------------------------------------------- estado de cada modelo em uma palavra */
@@ -141,8 +145,7 @@ export async function usar(cap, n) { await api(`${doModelo(cap)}/usar`, { corpo:
 export async function correr(quieto = false) {
   if (S.executando) return;
   await garantir();
-  S.executando = new Set();
-  const pid = P.id;
+  const pid = P.id, vez = S.executando = new Set();
   avisar("executando", quieto);
   try {
     const r = await api(`${base()}/executar`, { method: "POST", bruto: true }), leitor = r.body.getReader(), dec = new TextDecoder();
@@ -156,14 +159,15 @@ export async function correr(quieto = false) {
       for (const l of ls.filter(Boolean)) {
         const e = JSON.parse(l);
         if (e.erro) { recado(e.erro); continue; }
-        if (e.comecou) { S.executando.add(e.no); avisar("executou", e.no); if (!quieto && P.no(e.no) && !P.familia(P.no(e.no))) await new Promise((q) => setTimeout(q, 90)); continue; }
-        S.executando.delete(e.no); S.saidas[e.no] = e; avisar("executou", e.no);
+        if (e.comecou) { vez.add(e.no); avisar("executou", e.no); if (!quieto && P.no(e.no) && !P.familia(P.no(e.no))) await new Promise((q) => setTimeout(q, 90)); continue; }
+        if (P.id !== pid) return;
+        vez.delete(e.no); S.saidas[e.no] = e; avisar("executou", e.no);
       }
       if (done) break;
     }
     if (quieto) for (const [k, e] of Object.entries(S.saidas)) if (e.falta && !velhas[k]) delete S.saidas[k];
     S.velho = false;
-  } finally { S.executando = null; avisar("executado", quieto); }
+  } finally { if (S.executando === vez) { S.executando = null; avisar("executado", quieto); } }
 }
 export async function executar() {
   if (S.executando) return;

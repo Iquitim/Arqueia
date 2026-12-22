@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from arqueia.dominio.entradas import MAX_CELULA
 from arqueia.erros import ErroArqueia
 
 MAX_LINHAS, MAX_COLUNAS = 1_000_000, 300
@@ -90,7 +91,8 @@ class Tabela:
 
     # ------------------------------------------------------------ montar
     @classmethod
-    def de_linhas(cls, linhas: list[list[str]], avisos: list[str] | None = None) -> Tabela:
+    def de_linhas(cls, linhas: list[list[str]], avisos: list[str] | None = None, so_texto: int = 0) -> Tabela:
+        """``so_texto``: guarda tudo como foi escrito, com até este número de letras por célula."""
         avisos = avisos or []
         linhas = [l for l in linhas if any(c.strip() for c in l)]
         if len(linhas) < 2:
@@ -106,13 +108,13 @@ class Tabela:
             corpo = [(l + [""] * largura)[:largura] for l in corpo]
         tipos, col = {}, {}
         for c, vs in zip(nomes, zip(*corpo, strict=True), strict=True):
-            tipos[c], col[c] = _tipar([v.strip() for v in vs])
+            tipos[c], col[c] = ("tipo", np.array([v.strip()[:so_texto] for v in vs])) if so_texto else _tipar([v.strip() for v in vs])
         return cls(nomes, tipos, col, avisos)
 
     @classmethod
-    def de_dicts(cls, ls: list[dict[str, Any]]) -> Tabela:
+    def de_dicts(cls, ls: list[dict[str, Any]], so_texto: int = 0) -> Tabela:
         nomes = list(ls[0])
-        return cls.de_linhas([nomes, *[[_celula(l[c], ".") for c in nomes] for l in ls]])
+        return cls.de_linhas([nomes, *[[_celula(l[c], ".") for c in nomes] for l in ls]], so_texto=so_texto)
 
 
 def valor(v: Any) -> Any:
@@ -176,7 +178,7 @@ def _tipar(vs: list[str]) -> tuple[str, np.ndarray]:
         if all(ler_data(v) for v in cheios[:200]):
             ds = [ler_data(v) if v else None for v in vs]
             return "data", np.array([d.isoformat() if d else "" for d in ds])
-    return "tipo", np.array(["" if v.lower() in _VAZIOS else v[:200] for v in vs])
+    return "tipo", np.array(["" if v.lower() in _VAZIOS else v[:MAX_CELULA] for v in vs])
 
 
 def ler_texto(bruto: bytes) -> str:
@@ -188,12 +190,12 @@ def ler_texto(bruto: bytes) -> str:
     return bruto.decode("latin-1")
 
 
-def importar(nome: str, bruto: bytes) -> Tabela:
+def importar(nome: str, bruto: bytes, so_texto: int = 0) -> Tabela:
     if len(bruto) > MAX_BYTES:
         raise ErroArqueia("O arquivo passa de 300 MB. Traga uma parte menor.")
     ext = Path(nome).suffix.lower()
     if ext in (".xlsx", ".xlsm"):
-        return Tabela.de_linhas(_excel(bruto))
+        return Tabela.de_linhas(_excel(bruto), so_texto=so_texto)
     if ext not in (".csv", ".txt", ".tsv"):
         raise ErroArqueia("Este formato não é uma tabela que a Arqueia lê. Use CSV ou Excel (.xlsx).")
     texto = ler_texto(bruto)
@@ -206,7 +208,7 @@ def importar(nome: str, bruto: bytes) -> Tabela:
             avisos.append("A tabela passa de 1 milhão de linhas. Foram usadas as primeiras.")
             break
         linhas.append(l)
-    return Tabela.de_linhas(linhas, avisos)
+    return Tabela.de_linhas(linhas, avisos, so_texto)
 
 
 def _excel(bruto: bytes) -> list[list[str]]:

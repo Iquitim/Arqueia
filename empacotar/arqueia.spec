@@ -9,6 +9,8 @@ FONTE, RECURSOS = AQUI.parent / "src/arqueia", AQUI.parent / "build/recursos"
 # O que é lido do disco, e não importado: a interface, os exemplos já treinados e os fontes que vão no modelo exportado.
 dados = [(str(FONTE / "web"), "arqueia/web"), (str(FONTE / "exemplos/treinados"), "arqueia/exemplos/treinados")]
 dados += [(str(f), str(Path("arqueia") / f.relative_to(FONTE).parent)) for f in [*FONTE.glob("exportar/*.py"), FONTE / "familias/tabela/prever.py", FONTE / "familias/serie/metodos.py", FONTE / "familias/serie/adaptativa.py"]]
+dados += [(str(FONTE / "abertos/*.json"), "arqueia/abertos"), (str(FONTE / "abertos/treino/*.*"), "arqueia/abertos/treino")]
+dados += [(str(AQUI.parent / "terceiros"), "arqueia/terceiros")]  # o motor dos modelos abertos, trazido por ferramentas/buscar_motor.py
 dados += copy_metadata("lebre")  # a versão dela vai no modelo exportado
 dados += collect_data_files("webview")
 

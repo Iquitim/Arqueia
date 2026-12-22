@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from arqueia.agente import datas
 from arqueia.agente.ferramentas import Ferramenta, simples
 
 VAZIAS = set(["a", "o", "as", "os", "um", "uma", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas", "e", "que", "com", "para", "por", "qual", "quais", "quanto", "quantos", "quantas", "me", "mostre", "mostra", "diga", "ver", "tem", "sao", "foi", "ser", "esta", "estao", "os", "meu", "minha", "se", "eu", "voce", "vai", "mais", "menos"])
@@ -61,7 +62,10 @@ def _sim_ou_nao(t: str, coluna: str, valores: list[str]) -> str | None:
 def _consulta(texto: str, f: Ferramenta) -> tuple[float, dict[str, Any]]:
     t, tab = simples(texto), f.dado
     filtros, usadas = [], set()
+    dia = datas.filtro(t.replace(simples(f.rotulo), " "), tab)  # em “Pedidos de hoje”, hoje é do nome
     for c in tab.nomes:
+        if dia and c == dia["coluna"]:
+            continue
         if tab.tipos[c] == "numero":
             for p in sorted(palavras(c), key=len, reverse=True):
                 m = re.search(rf"\b{p}\w*\W+(acima de|abaixo de|maior que|menor que|mais de|menos de|=|igual a)\s*{_NUM}", t)
@@ -80,22 +84,38 @@ def _consulta(texto: str, f: Ferramenta) -> tuple[float, dict[str, Any]]:
                 filtros.append({"coluna": c, "op": "=", "valor": str(v)})
                 usadas.add(c)
                 break
-    conta = next((k for k, ps in _CONTAS if any(re.search(rf"\b{p}\b", t) for p in ps)), "listar")
+    contas = [k for k, ps in _CONTAS if any(re.search(rf"\b{p}\b", t) for p in ps)]
+    conta = contas[0] if contas else "listar"
     cols = [c for c in _colunas(texto, tab.nomes) if tab.tipos[c] == "numero" and c not in usadas]
-    if conta == "contar" and cols and not filtros:  # “quantas pessoas” pede a coluna, e não o número de linhas
-        conta = "listar"
+    sinais = len(cols)
+    if f.extra.get("quantos") and not re.search(r"\blinhas?\b", t):
+        conta, cols = _quantidade(t, f, contas, cols, dia)
+    elif conta == "contar" and cols and not filtros:  # “quantas pessoas” pede a coluna, e não o número de linhas
+        conta = "listar" if not dia else "valor" if tab.col[dia["coluna"]].tolist().count(dia["valor"]) == 1 else "contar"
     if conta in ("somar", "media", "maior", "menor") and not cols:
         nums = [c for c in tab.nomes if tab.tipos[c] == "numero"]
         if len(nums) != 1:
             conta = "contar" if conta == "somar" else "listar"
         cols = nums[:1]
+        sinais = len(cols)
     a: dict[str, Any] = {"conta": conta}
-    if filtros:
-        a["filtros"] = filtros
-    if conta in ("somar", "media", "maior", "menor"):
+    if filtros or dia:
+        a["filtros"] = filtros + ([dia] if dia else [])
+    if conta in ("valor", "somar", "media", "maior", "menor"):
         a["coluna"] = cols[0]
-    nota = 1.5 * len(filtros) + len(cols) + (0.5 if conta != "listar" else 0) + 0.5 * len(_colunas(texto, tab.nomes))
+    nota = 1.5 * len(filtros) + sinais + (0.5 if conta != "listar" else 0) + 0.5 * len(_colunas(texto, tab.nomes))
     return nota, a
+
+
+def _quantidade(t: str, f: Ferramenta, contas: list[str], cols: list[str], dia: Any) -> tuple[str, list[str]]:
+    """Num bloco Calcular quantos, a resposta é a quantidade calculada, a não ser que o pedido diga outra coluna."""
+    cols = cols or [f.extra["quantos"]]
+    if outra := next((k for k in contas if k != "contar"), None):
+        return outra, cols
+    if dia:
+        return "valor", cols
+    pede = "contar" in contas or re.search(r"\b(quant[oa]|precis\w+)\b", t)
+    return ("somar" if pede and f.extra["soma"] else "listar"), cols
 
 
 def _nome(texto: str, f: Ferramenta) -> float:
@@ -116,7 +136,8 @@ def _pontuar(texto: str, f: Ferramenta) -> tuple[float, dict[str, Any]]:
         quer = bool(re.search(r"\b(previs\w*|prever|amanha|proxim\w*|semana|futuro)\b", t))
         m = re.search(r"\b(\d+)\s*(dias|periodos|semanas|meses)", t)
         n = int(m[1]) if m else 7 if "semana" in t else 1 if "amanha" in t else 3
-        return base + (2.2 if quer else 0), {"periodos": n}
+        dia = None if m else datas.na_previsao(texto.replace(f.rotulo, " "), [str(q) for q in f.dado.modelo["nomes_frente"]])
+        return base + (2.2 if quer else 0), {"dia": dia} if dia else {"periodos": n}
     if f.tipo == "texto":
         m = re.search(r"(?:escreva|continue|complete|crie|conte)\b(?:[^:]{0,40}:)?\s*(.+)", texto, re.I | re.S)
         return (base + 3 if m else base * 0.6), {"comeco": (m[1] if m else texto).strip(" .“”\"")}

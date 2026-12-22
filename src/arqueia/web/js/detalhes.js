@@ -3,11 +3,13 @@ import { $, $$, api, avisar, duracao, esc, ic, lembrar, num, plural, recado, ten
 import { cat, P } from "./projeto.js";
 import { S, atual, custoDe, doModelo, garantir, mudou, parar, rapido, treinar, treinando } from "./estado.js";
 import { camposHtml, ligarCampos } from "./campos.js";
-import { escolher, secaoDados, trazer, usarExemplo } from "./dados.js";
+import { escolher, secaoDados, trazer } from "./dados.js";
+import { conferencia, guia, ligarConferencia, ligarGuia, slmDe, temGuia } from "./guia-dados.js";
 import { veredito } from "./graficos.js";
 import { A, C } from "./canvas.js";
 import { notaCurta } from "./lebre.js";
-import { ligarSlm, passosSlm, tecnica } from "./slm.js";
+import { exemplosDoAgente, ligarSlm, passosSlm, tecnica } from "./slm.js";
+import { ligarDados } from "./abertos/fonte.js";
 import { ligarNucleo, notaPrompt, secaoNucleo } from "./nucleo.js";
 
 let el, extras = false, testes = {}, ultimo = null;
@@ -104,7 +106,7 @@ export function pintar() {
   else {
     const b = P.bloco(n), fam = P.familia(n), s = S.saidas[n.id];
     corpo.innerHTML = `${cabeca(n, b)}<div class="p-corpo"><p>${esc(b.como)}</p>${fam === "texto" && !P.fonteDe(n.id)?.params.arquivo ? "" : fam ? problemas(n.id) : n.pai ? problemas(n.pai, n.id) : ""}${s?.falta ? `<div class="problema">${esc(s.falta)}</div>` : ""}${solta(n)}
-      ${"arquivo" in n.params ? secaoDados(n) : ""}${n.pai ? trocaMetodo(n) : ""}${fam === "texto" ? montarSlm(n) : fam === "agente" ? `<div class="linha">${botao("data-aba=conversa", "fala", "Conversar", "principal")}${botao("data-abrir", "ajustar", n.aberta ? "Recolher" : "Abrir")}</div>${secaoNucleo(n)}${camposHtml(n, extras)}${notaPrompt(n)}` : camposHtml(n, extras)}${n.tipo === "lebre" ? notaCurta() : ""}${n.tipo === "memoria" ? memoria(n) : ""}${n.tipo === "conhecimento" ? conhecimento(n) : ""}
+      ${temGuia(n) ? guia(n) : "arquivo" in n.params ? `${secaoDados(n)}${slmDe(n) && n.params.arquivo ? conferencia(slmDe(n).id) : ""}` : ""}${n.pai ? trocaMetodo(n) : ""}${fam === "texto" ? montarSlm(n) : fam === "agente" ? `<div class="linha">${botao("data-aba=conversa", "fala", "Conversar", "principal")}${botao("data-abrir", "ajustar", n.aberta ? "Recolher" : "Abrir")}</div>${secaoNucleo(n)}${camposHtml(n, extras)}${notaPrompt(n)}` : camposHtml(n, extras)}${n.tipo === "lebre" ? notaCurta() : ""}${n.tipo === "memoria" ? memoria(n) : ""}${n.tipo === "conhecimento" ? conhecimento(n) : ""}
       ${fam && !["agente", "texto"].includes(fam) ? secaoModelo(n) : ""}
       ${s && !s.falta && P.comSaida(n) ? `<div class="p-secao"><b>${esc(s.linha)}</b><div class="linha">${botao(`data-ver-saida="${n.id}"`, "comparar", "Ver resultado")}</div></div>` : ""}
       ${n.pai && fam === null && P.familia(P.no(n.pai)) !== "agente" && atual(n.pai) && P.caminho(n.pai).has(n.id) ? `<div class="linha">${botao("data-explorar-peca", "dentro", "Ver esta peça por dentro")}</div>` : ""}${ligacoes(n)}${acoes(n)}</div>`;
@@ -115,6 +117,7 @@ export function pintar() {
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
 }
 function comuns(c) {
+  ligarDados(c);
   $$("[data-ir]", c).forEach((b) => { b.onclick = () => A.ir(b.dataset.ir); });
   $$("[data-remover]", c).forEach((b) => { b.onclick = A.remover; });
   $$("[data-novo]", c).forEach((b) => { b.onclick = () => A.acrescentar(b.dataset.novo); });
@@ -128,8 +131,7 @@ function ligar(c, n) {
   $(".p-nome", c).onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
   if (P.familia(n) === "texto") ligarSlm(c, n);
   if (P.familia(n) === "agente") ligarNucleo(c, n);
-  $$("[data-exemplo-pronto]", c).forEach((b) => { b.onclick = () => { b.disabled = true; usarExemplo(b.dataset.exemploPronto).finally(() => { b.disabled = false; }); }; });
-  $$("[data-trazer-de]", c).forEach((b) => { b.onclick = () => escolher(P.no(b.dataset.trazerDe)); });
+  if (temGuia(n)) { ligarGuia(c); const s = slmDe(n), ex = $("[data-exemplos-do-agente]", c); if (ex && s) ex.onclick = () => tentar(() => exemplosDoAgente(ex.dataset.exemplosDoAgente, n)); } else if ("arquivo" in n.params && slmDe(n)) ligarConferencia(c, slmDe(n).id);
   ligarCampos(c, n, (k, v, refaz) => {
     if (n.tipo === "cap_texto" && ["partida", "base"].includes(k)) { tecnica(n, k, v); return; } if (k) { P.guardar(`${n.id}.${k}`); n.params[k] = v; mudou(); C.desenhar(); } if (refaz) pintar(); });
   $$("details.mais", c).forEach((d) => { d.ontoggle = () => { if (d.querySelector("[data-campo]")) extras = d.open; }; });

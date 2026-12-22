@@ -7,7 +7,8 @@ import * as grade from "./grade.js";
 import * as texto from "./texto.js";
 import * as midia from "./midia.js";
 
-const MIOLO = { tabela: grade, serie: grade, decisoes: grade, textos: texto, midia }, MIN = [420, 300];
+/* Textos com instrução são guardados como tabela. */
+const MIOLO = { tabela: grade, serie: grade, decisoes: grade, textos: texto, midia }, mioloDe = (j) => (j.tipo === "textos" && j.arquivo.endsWith(".npz") ? grade : MIOLO[j.tipo]), MIN = [420, 300];
 const abertas = [];
 let casa, frente = 25;
 
@@ -31,11 +32,12 @@ function conferir() {
   }
 }
 
-export async function abrir(id) {
+/* ``ir``: o que mostrar primeiro, como uma busca ou um tipo. */
+export async function abrir(id, ir = {}) {
   const n = P.no(id);
   if (!n?.params.arquivo) { recado("Este bloco ainda está sem dados. Escolha um arquivo em Detalhes."); return; }
   const ja = abertas.find((j) => j.id === id && j.pid === P.id);
-  if (ja) { subir(ja); ja.el.focus(); return; }
+  if (ja) { subir(ja); ja.el.focus(); procurar(ja, ir); return; }
   const j = { id, pid: P.id, tipo: n.tipo, arquivo: n.params.arquivo, volta: document.activeElement }, b = P.bloco(n);
   j.el = document.createElement("section");
   j.el.className = "janela"; j.el.tabIndex = -1; j.el.setAttribute("role", "dialog"); j.el.setAttribute("aria-label", `Dados de ${P.nomeDe(n)}`);
@@ -45,12 +47,17 @@ export async function abrir(id) {
   Object.assign(j, { l: q.l, a: q.a, x: (innerWidth - Math.min(q.l, innerWidth - 24)) / 2 + k, y: 74 + k, cheia: innerWidth < 900 });
   casa.append(j.el); abertas.push(j);
   caber(j); ligar(j); subir(j); j.el.focus({ preventScroll: true });
-  try { await encher(j); } catch (e) { tirar(j); throw e; }
+  try { await encher(j); procurar(j, ir); } catch (e) { tirar(j); throw e; }
+}
+function procurar(j, ir) {
+  const c = ir.busca ? $(".gr-barra input[type=search]", j.el) : ir.rotulo ? $("[data-filtro]", j.el) : null;
+  if (!c) return;
+  c.value = ir.busca || ir.rotulo; c.dispatchEvent(new Event(ir.busca ? "input" : "change"));
 }
 async function encher(j) {
   const vez = (j.vez = (j.vez || 0) + 1), corpo = document.createElement("div"), antes = j.m;
   corpo.className = "jn-corpo";
-  const m = await MIOLO[j.tipo].montar({ ...j, corpo, raiz: () => `/projetos/${j.pid}/dados/${j.arquivo}`, mudou: () => situar(j), antes: antes?.lembranca?.() });
+  const m = await mioloDe(j).montar({ ...j, corpo, raiz: () => `/projetos/${j.pid}/dados/${j.arquivo}`, mudou: () => situar(j), antes: antes?.lembranca?.() });
   if (vez !== j.vez || !abertas.includes(j)) { m.fechar?.(); return; }
   antes?.fechar?.();
   $(".jn-corpo", j.el).replaceWith(corpo);

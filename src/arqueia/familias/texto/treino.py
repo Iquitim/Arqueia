@@ -17,18 +17,13 @@ from arqueia.erros import ErroArqueia
 from arqueia.familias.texto.camadas import F
 from arqueia.familias.texto.modelo import ModeloTexto
 from arqueia.familias.texto.pedacos import QUEBRA, Dicionario
+from arqueia.familias.texto.receita import Receita, corrigir
 
 JANELAS = 64
 MAX_DECISOES = 600  # decisões são curtas: a prova usa quase todas
 
-# A receita do treino. A tela mostra estes mesmos números.
-AQUECE = 1 / 20  # parte dos passos em que a taxa de aprendizado ainda sobe
-PISO = 0.05  # a que fração do topo ela desce no fim
-DECAI = 0.01  # weight decay
-LIMITE = 1.0  # tamanho máximo do gradiente
-RECEITA = {"aquece": AQUECE, "piso": PISO, "decai": DECAI, "limite": LIMITE}
-
 MAX_TEXTO = 20_000_000
+RECOMENDADA = Receita()
 
 
 @dataclass
@@ -175,12 +170,12 @@ class Equipe:
         self.reps = [m, *(m.replica() for _ in range(n - 1))]
         self.fila = ThreadPoolExecutor(n) if n > 1 else None
 
-    def aprender(self, x: np.ndarray, y: np.ndarray) -> float:
+    def aprender(self, x: np.ndarray, y: np.ndarray, suaviza: float = 0.0, desde: int = 0) -> float:
         if not self.fila:
-            return self.m.aprender(x, y)
+            return self.m.aprender(x, y, suaviza, desde)
         n = len(self.reps)
         pesos = [int((q >= 0).sum()) for q in np.array_split(y, n)]
-        erros = list(self.fila.map(lambda a: a[0].aprender(a[1], a[2]), zip(self.reps, np.array_split(x, n), np.array_split(y, n), strict=True)))
+        erros = list(self.fila.map(lambda a: a[0].aprender(a[1], a[2], suaviza, desde), zip(self.reps, np.array_split(x, n), np.array_split(y, n), strict=True)))
         total = max(1, sum(pesos))
 
         def juntar(k: str) -> None:
@@ -197,34 +192,6 @@ class Equipe:
             self.fila.shutdown()
 
 
-def _corrigir(m: ModeloTexto, e: Estado, taxa: float) -> None:
-    """AdamW com limite no tamanho da correção."""
-    norma = float(np.sqrt(sum(float((g * g).sum()) for g in m.g.values())))
-    if not np.isfinite(norma):
-        raise ErroArqueia("O treino disparou e os números ficaram infinitos. Diminua o tamanho da correção no modelo.")
-    corta = F(min(1.0, LIMITE / (norma + 1e-6)))
-    t = e.passo + 1
-    c1, c2 = F(1 - 0.9**t), F(1 - 0.99**t)
-    for k, g in m.g.items():
-        g *= corta
-        a = e.m1.setdefault(k, np.zeros_like(g))
-        b = e.m2.setdefault(k, np.zeros_like(g))
-        a += F(0.1) * (g - a)
-        b += F(0.01) * (g * g - b)
-        w = m.w[k]
-        if w.ndim > 1:
-            w *= F(1 - taxa * DECAI)
-        w -= F(taxa) * (a / c1) / (np.sqrt(b / c2) + F(1e-8))
-
-
-def _taxa(passo: int, total: int, topo: float) -> float:
-    sobe = max(10, int(total * AQUECE))
-    if passo < sobe:
-        return topo * (passo + 1) / sobe
-    q = (passo - sobe) / max(1, total - sobe)
-    return topo * (PISO + (1 - PISO) * 0.5 * (1 + np.cos(np.pi * min(1.0, q))))
-
-
 def _lote(c: Corpus, contexto: int, lote: int, semente: int, passo: int) -> tuple[np.ndarray, np.ndarray]:
     r = np.random.default_rng([semente, passo])  # o sorteio depende só do passo: continuar dá o mesmo resultado
     if c.fileiras:
@@ -235,10 +202,13 @@ def _lote(c: Corpus, contexto: int, lote: int, semente: int, passo: int) -> tupl
         return x, c.alvos(q[:, 1:])
     ini = r.integers(0, len(c.estudo) - contexto - 1, lote)
     x = np.stack([c.estudo[i : i + contexto + 1] for i in ini])
-    return x[:, :-1], x[:, 1:]
+    x, y = x[:, :-1], x[:, 1:]
+    if c.omite and c.dic:
+        x = np.where((x != c.dic.indice.get(QUEBRA, 0)) & (r.random(x.shape) < c.omite), 0, x)
+    return x, y
 
 
-def treinar(m: ModeloTexto, c: Corpus, passos: int, lote: int, taxa: float, semente: int, e: Estado, parar: Callable[[], bool] = lambda: False, amostra: Callable[[ModeloTexto], Any] | None = None) -> Iterator[tuple[str, Any]]:
+def treinar(m: ModeloTexto, c: Corpus, passos: int, lote: int, taxa: float, semente: int, e: Estado, parar: Callable[[], bool] = lambda: False, amostra: Callable[[ModeloTexto], Any] | None = None, receita: Receita = RECOMENDADA) -> Iterator[tuple[str, Any]]:
     """Avança o treino e avisa a cada passo. Quem chama decide quando guardar e quando parar."""
     cada = max(5, passos // 24)
 
@@ -255,21 +225,21 @@ def treinar(m: ModeloTexto, c: Corpus, passos: int, lote: int, taxa: float, seme
     equipe = Equipe(m, lote)
     try:
         with threadpool_limits(1 if equipe.fila else None):
-            yield from _voltas(m, c, passos, lote, taxa, semente, e, parar, prova, equipe, cada)
+            yield from _voltas(m, c, passos, lote, taxa, semente, e, parar, prova, equipe, cada, receita)
     finally:
         equipe.fechar()
 
 
-def _voltas(m: ModeloTexto, c: Corpus, passos: int, lote: int, taxa: float, semente: int, e: Estado, parar: Callable[[], bool], prova: Callable[[], tuple[str, Any]], equipe: Equipe, cada: int) -> Iterator[tuple[str, Any]]:
+def _voltas(m: ModeloTexto, c: Corpus, passos: int, lote: int, taxa: float, semente: int, e: Estado, parar: Callable[[], bool], prova: Callable[[], tuple[str, Any]], equipe: Equipe, cada: int, receita: Receita) -> Iterator[tuple[str, Any]]:
     if not e.curva_prova:
         yield prova()
-    while e.passo < passos:
+    while e.passo < passos and not receita.cansou(e.curva_prova, e.melhor_passo):
         if parar():
             yield "parou", e.passo
             return
         t0 = time.perf_counter()
-        erro = equipe.aprender(*_lote(c, m.contexto, lote, semente, e.passo))
-        _corrigir(m, e, _taxa(e.passo, passos, taxa))
+        erro = equipe.aprender(*_lote(c, m.contexto, lote, semente, e.passo), receita.suaviza, c.rotulo0)
+        corrigir(receita, m.w, m.g, e.m1, e.m2, e.passo, receita.taxa(e.passo, passos, taxa))
         e.passo += 1
         e.segundos += time.perf_counter() - t0
         e.curva_estudo.append([e.passo, erro])
@@ -279,4 +249,4 @@ def _voltas(m: ModeloTexto, c: Corpus, passos: int, lote: int, taxa: float, seme
     yield "fim", e.passo
 
 
-__all__ = ["QUEBRA", "RECEITA", "Corpus", "Estado", "corpus_de_texto", "medir", "referencia", "treinar"]
+__all__ = ["QUEBRA", "Corpus", "Estado", "corpus_de_texto", "medir", "referencia", "treinar"]

@@ -27,7 +27,7 @@ ok("tamanho muda os parâmetros", pequeno < medio && medio < grande, [pequeno, m
 ok("as peças seguem o tamanho", (await com(`return P.filhos("${slm}").map(n=>n.tipo).sort().join()`)) === "atencao,densa,embedding,norma,proxima,tokenizador");
 await com(`P.filhos("${slm}").find(n=>n.tipo==="embedding").params.d=40;const {mudou}=await import("/js/estado.js"),{avisar}=await import("/js/base.js");mudou();avisar("selecao")`); await espera(400);
 ok("desenho próprio: sob medida", (await det()).includes("Sob medida")); await clica('[data-tamanho="pequeno"]'); await espera(300);
-ok("receita com os nomes da área", await det().then((d) => ["Treino do zero", "autossupervisionado", "Entropia cruzada", "Retropropagação", "AdamW", "Corte de gradiente", "80 / 10 / 10", "LoRA"].every((q) => d.includes(q))));
+ok("receita com os nomes da área", await det().then((d) => ["Treino do zero", "autossupervisionado", "Entropia cruzada", "Retropropagação", "AdamW", "Corte do gradiente", "80 / 10 / 10", "LoRA"].every((q) => d.includes(q))));
 await js(`document.querySelector(".receita").scrollIntoView()`); await foto("s2-receita");
 await com(`P.no("${slm}").params.passos=100;const {mudou}=await import("/js/estado.js");mudou();await garantir()`); await espera(300);
 await clica(".passo-slm [data-treinar]"); ok("treina", await pronto(slm)); await espera(600);

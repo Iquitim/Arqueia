@@ -9,6 +9,7 @@ import sys
 import threading
 import uuid
 from collections.abc import Callable
+from ctypes import wintypes as wt
 from pathlib import Path
 from typing import Any
 
@@ -98,11 +99,11 @@ class CaixasDaJanela:
         self.w.native.Invoke(Action(lambda: saida.append(f())))
         return saida[0] if saida else None
 
-    def _perguntar(self, tipo: Any, **x: Any) -> Path | None:
+    def _perguntar(self, tipo: Any, tipos: tuple[str, ...] = (TIPO,), **x: Any) -> Path | None:
         if not self.trava.acquire(blocking=False):  # já há uma caixa aberta
             return None
         try:
-            r = self._na_janela(lambda: self.w.create_file_dialog(tipo, file_types=(TIPO,), **x))
+            r = self._na_janela(lambda: self.w.create_file_dialog(tipo, file_types=tipos, **x))
         finally:
             self.trava.release()
         if not r:
@@ -122,8 +123,28 @@ class CaixasDaJanela:
 
         return self._perguntar(webview.FileDialog.OPEN, directory=self.pasta or documentos())
 
+    def qual_gguf(self) -> Path | None:
+        import webview
+
+        return self._perguntar(webview.FileDialog.OPEN, ("Modelo aberto (*.gguf)",), directory=self.pasta or documentos())
+
+    def qual_pasta(self) -> Path | None:
+        import webview
+
+        return self._perguntar(webview.FileDialog.FOLDER, (), directory=self.pasta or documentos())
+
     def zoom(self, fator: float) -> None:
         def muda() -> None:
             self.w.native.webview.ZoomFactor = float(fator)
 
         self._na_janela(muda)
+
+    def chamar(self) -> None:
+        """Pisca na barra de tarefas até a pessoa voltar. Não rouba o foco nem faz barulho."""
+
+        class Pisca(ctypes.Structure):
+            _fields_ = (("tamanho", wt.UINT), ("janela", wt.HWND), ("como", wt.DWORD), ("vezes", wt.UINT), ("ritmo", wt.DWORD))
+
+        TUDO, ATE_VOLTAR = 3, 12
+        x = Pisca(ctypes.sizeof(Pisca), int(self._na_janela(lambda: self.w.native.Handle.ToInt64())), TUDO | ATE_VOLTAR, 0, 0)
+        ctypes.windll.user32.FlashWindowEx(ctypes.byref(x))

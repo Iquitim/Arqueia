@@ -33,12 +33,14 @@ def _fonte(pacote: str, nome: str) -> str:
     return (files(pacote) / nome).read_text(encoding="utf-8")
 
 
-def montar(ficha: dict[str, Any], pesos: dict[str, np.ndarray]) -> bytes:
+def montar(ficha: dict[str, Any], pesos: dict[str, np.ndarray], prompt: str = "") -> bytes:
     pede = "numpy"
     fam = ficha["familia"]
     prever = _fonte("arqueia.familias.tabela", "prever.py")
     if fam == "texto":
         arqs, comando = {"escrever.py": _fonte("arqueia.exportar", "escrever.py")}, 'python escrever.py "comece aqui"'
+        if ficha["modelo"].get("instrucoes"):
+            comando = 'python escrever.py "comece aqui" "formal"'.replace("formal", str(next((i for i, _ in ficha["modelo"]["instrucoes"]["lista"]), "formal")).replace('"', ""))
         if ficha["modelo"]["midia"]:
             comando = "python escrever.py 0"
         elif ficha["modelo"].get("decisoes"):
@@ -54,6 +56,8 @@ def montar(ficha: dict[str, Any], pesos: dict[str, np.ndarray]) -> bytes:
             arqs["adaptativa.py"] = _fonte("arqueia.familias.serie", "adaptativa.py")
             pede = f"numpy lebre=={version('lebre')}"
     corpo = {k: ficha[k] for k in ("familia", "nome", "modelo", "medidas", "leitura", "criado") if k in ficha}
+    if fam == "texto":
+        corpo["prompt"] = prompt
     leia = LEIA.format(nome=ficha["nome"], risco="=" * len(ficha["nome"]), placar=ficha["leitura"]["placar"].capitalize(), programas="".join(f"  {n}\n" for n in arqs), comando=comando, pede=pede)
     s = io.BytesIO()
     with zipfile.ZipFile(s, "w", zipfile.ZIP_DEFLATED) as z:

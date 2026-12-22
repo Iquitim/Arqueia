@@ -7,6 +7,7 @@ import { conta } from "./contas-texto.js";
 import { controles, ligarControles, padrao, sobra } from "./amostragem.js";
 import { criar } from "./midia.js";
 import * as espaco from "./espaco.js";
+import { comPrompt, promptDe } from "../prompt.js";
 
 export const abas = (f) => (f.modelo.midia ? [["criar", "Criar", "Peça desenhos, sons ou vídeos novos"], ["ver", "Ver", "O que cada peça faz"], ["conta", "Conta", "A fórmula de cada peça, com números reais"], ["espaco", "Espaço", "O espaço vetorial: quem fica perto de quem"]] : [["ver", "Ver", "O que cada peça faz com a frase"], ["conta", "Conta", "A fórmula de cada peça, com números reais"], ["espaco", "Espaço", "O espaço vetorial: quem fica perto de quem"], ...(f.modelo.decisoes ? [] : [["escrever", "Escrever", "Peça textos ao modelo"]])]);
 const FAIXA_ALTA = 18;
@@ -29,7 +30,7 @@ export async function montar(s) {
 export async function fraseDe(cap, ficha) {
   const caso = ficha.medidas.pratica?.casos[0]?.comeco; if (caso) return caso;
   const f = P.fonteDe(cap);
-  try { if (ficha.modelo.decisoes) { const l = (await api(`/projetos/${P.id}/dados/${f.params.arquivo}?tipo=decisoes`)).linhas.filter((q) => q[1] !== "Conversar").map((q) => q[0]), r = ficha.modelo.decisoes.rotulos.find((q) => q !== "Conversar"); return l.sort((a, b) => b.split(" ").length - a.split(" ").length)[0] || `quero ver ${r.toLowerCase()}`; } const p = await api(`/projetos/${P.id}/dados/${f.params.arquivo}?tipo=textos`), l = p.comeco.split("\n").find((q) => q.split(" ").length > 6) || p.comeco; return l.split(" ").slice(0, 9).join(" "); } catch { return "Era uma vez"; }
+  try { if (ficha.modelo.decisoes) { const l = (await api(`/projetos/${P.id}/dados/${f.params.arquivo}?tipo=decisoes`)).linhas.filter((q) => q[1] !== "Conversar").map((q) => q[0]), r = ficha.modelo.decisoes.rotulos.find((q) => q !== "Conversar"); return l.sort((a, b) => b.split(" ").length - a.split(" ").length)[0] || `quero ver ${r.toLowerCase()}`; } const p = await api(`/projetos/${P.id}/dados/${f.params.arquivo}?tipo=textos`), ls = p.tipo === "tabela" ? p.linhas.find((q) => q[1])?.[1] : null; if (ls) return ls; const l = p.comeco.split("\n").find((q) => q.split(" ").length > 6) || p.comeco; return l.split(" ").slice(0, 9).join(" "); } catch { return "Era uma vez"; }
 }
 const pedido = (s) => (s.midia ? { rotulo: s.rotulo, semente: s.semente, quantos: s.quantos, ...padrao() } : { texto: s.frase, ...s.am });
 export async function calcular(s) {
@@ -157,11 +158,11 @@ function ligarAtencao(s, el, p) {
 /* ---------------------------------------------------------------- escrever */
 function escrever(s) {
   s.textos ||= []; s.quantos2 ||= 60; s.am2 ||= padrao();
-  s.el.innerHTML = `<div class="ex-escrever"><section class="pilha"><p class="ex-guia">Dê o começo, e o modelo continua. Ele escreve sobre o que estudou, e não responde perguntas sobre outros assuntos.</p><div class="campo"><label for="es-t">Começo</label><textarea id="es-t" rows="4">${esc(s.frase)}</textarea></div>${controles(s.am2, s.m.vocab)}<div class="campo"><label for="es-q"><span>Tamanho máximo</span><output>${s.quantos2} tokens</output></label><input type="range" id="es-q" min="5" max="400" step="5" value="${s.quantos2}"></div><button class="botao principal" data-vai>${ic("tocar")}Escrever</button></section><section class="pilha" data-textos aria-live="polite"></section></div>`;
+  s.el.innerHTML = `<div class="ex-escrever"><section class="pilha"><p class="ex-guia">Dê o começo, e o modelo continua. Ele escreve sobre o que estudou, e não responde perguntas sobre outros assuntos. ${comPrompt(s.cap)}</p><div class="campo"><label for="es-t">Começo</label><textarea id="es-t" rows="4">${esc(s.frase)}</textarea></div>${controles(s.am2, s.m.vocab)}<div class="campo"><label for="es-q"><span>Tamanho máximo</span><output>${s.quantos2} tokens</output></label><input type="range" id="es-q" min="5" max="400" step="5" value="${s.quantos2}"></div><button class="botao principal" data-vai>${ic("tocar")}Escrever</button></section><section class="pilha" data-textos aria-live="polite"></section></div>`;
   const lista = () => { $("[data-textos]", s.el).innerHTML = s.textos.map((t) => `<div class="escrito"><p><span class="sec">${esc(t.comeco)}</span><b>${esc(t.texto || " (terminou aqui)")}</b></p>${t.desconhecidas?.length ? `<p class="aviso-texto">Não conhece: ${esc(t.desconhecidas.join(", "))}.</p>` : ""}</div>`).join("") || '<p class="sec">Os textos aparecem aqui, do mais novo para o mais antigo.</p>'; };
   $("#es-t", s.el).oninput = (e) => { s.frase = e.target.value; s.r = null; lembrar(s.chaveFrase, s.frase); };
   ligarControles(s.el, s.am2); $("#es-q", s.el).oninput = (e) => { s.quantos2 = Number(e.target.value); $("output", e.target.parentElement).textContent = `${s.quantos2} tokens`; };
-  $("[data-vai]", s.el).onclick = async (e) => { const b = e.currentTarget; b.disabled = true; const r = await s.pede("escrever", { texto: s.frase, ...s.am2, quantos: s.quantos2 }); b.disabled = false; if (r && s.vivo) { s.textos.unshift(r); lista(); } };
+  $("[data-vai]", s.el).onclick = async (e) => { const b = e.currentTarget; b.disabled = true; const r = await s.pede("escrever", { texto: s.frase, ...s.am2, quantos: s.quantos2, prompt: promptDe(s.cap) }); b.disabled = false; if (r && s.vivo) { s.textos.unshift(r); lista(); } };
   lista();
 }
 

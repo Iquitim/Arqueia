@@ -1,0 +1,72 @@
+{
+ "granite-4-350m": {
+  "ferramentas": 4,
+  "portugues": 2,
+  "extra_mb": 268
+ },
+ "qwen3-06b": {
+  "ferramentas": 4,
+  "portugues": 3,
+  "extra_mb": 932
+ },
+ "qwen35-08b": {
+  "ferramentas": 2,
+  "portugues": 4,
+  "extra_mb": 184
+ },
+ "smollm3-3b": {
+  "ferramentas": 2,
+  "portugues": 6,
+  "extra_mb": 664
+ },
+ "ministral3-3b": {
+  "ferramentas": 8,
+  "portugues": 5,
+  "extra_mb": 953
+ },
+ "granite42-3b": {
+  "ferramentas": 6,
+  "portugues": 6,
+  "extra_mb": 588
+ },
+ "gemma4-e2b": {
+  "ferramentas": 8,
+  "portugues": 5,
+  "extra_mb": -1029
+ },
+ "qwen35-4b": {
+  "ferramentas": 8,
+  "portugues": 5,
+  "extra_mb": 382
+ },
+ "gemma4-e4b": {
+  "ferramentas": 6,
+  "portugues": 6,
+  "extra_mb": -1873
+ },
+ "ministral3-8b": {
+  "ferramentas": 8,
+  "portugues": 5,
+  "extra_mb": 947
+ },
+ "granite42-8b": {
+  "ferramentas": 8,
+  "portugues": 4,
+  "extra_mb": 1248
+ },
+ "gemma4-12b": {
+  "ferramentas": 8,
+  "portugues": 6,
+  "extra_mb": 750
+ },
+ "gpt-oss-20b": {
+  "ferramentas": 8,
+  "portugues": 6,
+  "extra_mb": 1200
+ },
+ "qwen38-27b": {
+  "ferramentas": 8,
+  "portugues": 6,
+  "extra_mb": 1200
+ }
+}

@@ -12,6 +12,8 @@ from typing import Any
 
 import numpy as np
 
+from arqueia.dominio.entradas import COLUNAS_DECISAO, MIN_EXEMPLOS, MIN_JEITOS
+from arqueia.dominio.receita import OMITE_DECISOES
 from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia
 from arqueia.familias.texto.amostragem import softmax
@@ -22,10 +24,10 @@ from arqueia.familias.texto.treino import Corpus
 SEPARA = "→"
 CONVERSAR = "Conversar"
 CORRECAO = "correção"
-COLUNAS = ("pedido", "usar", "origem")
-OMITE = 0.25  # parte das palavras trocada por "desconhecida" em cada lote: ensina a decidir pelo que sobra
-PESO_CORRECAO = 6
-MIN_EXEMPLOS = 20
+COLUNAS = COLUNAS_DECISAO
+ACERTO = "acerto"  # a pessoa gostou da escolha
+PROVA = "reservado"  # avaliação guardada para a prova: nunca é estudada
+PESOS = {CORRECAO: 6, ACERTO: 3}  # quantos exemplos vale cada avaliação; o 3 foi medido (specs/006, pesquisa)
 
 Linha = tuple[str, str, str]
 
@@ -50,18 +52,20 @@ def _grupo(l: Linha) -> str:
 
 
 def dividir(linhas: list[Linha]) -> tuple[list[Linha], list[Linha], list[Linha]]:
-    """80% estudo, 10% ajuste e 10% prova final, em cada opção. As correções da pessoa vão sempre para o estudo."""
+    """80% estudo, 10% ajuste e 10% prova final, em cada opção. As avaliações da pessoa vão sempre para o estudo, menos as reservadas, que não entram em parte nenhuma."""
     unicas: dict[str, Linha] = {}
+    reservados = {limpar(l[0]) for l in linhas if l[2] == PROVA}
     for l in linhas:
-        if (k := limpar(l[0])) and l[1].strip() and not (k in unicas and unicas[k][2] == CORRECAO and l[2] != CORRECAO):
+        k = limpar(l[0])
+        if k and k not in reservados and l[1].strip() and not (k in unicas and PESOS.get(unicas[k][2], 0) > PESOS.get(l[2], 0)):
             unicas[k] = l
     partes: tuple[list[Linha], list[Linha], list[Linha]] = ([], [], [])
     for r in sorted({l[1] for l in unicas.values()}):
         minhas = [l for l in unicas.values() if l[1] == r]
-        partes[0].extend(l for l in minhas if l[2] == CORRECAO for _ in range(PESO_CORRECAO))
-        livres = [l for l in minhas if l[2] != CORRECAO]
+        partes[0].extend(l for l in minhas for _ in range(PESOS.get(l[2], 0)))
+        livres = [l for l in minhas if l[2] not in PESOS]
         grupos = sorted({_grupo(l) for l in livres}, key=lambda g: hashlib.sha256(g.encode()).digest())
-        n = max(1, round(len(grupos) / 10)) if len(grupos) >= 4 else 0
+        n = max(1, round(len(grupos) / 10)) if len(grupos) >= MIN_JEITOS else 0
         onde = {g: 1 if i < n else 2 if i < 2 * n else 0 for i, g in enumerate(grupos)}
         for l in livres:
             partes[onde[_grupo(l)]].append(l)
@@ -100,7 +104,7 @@ def corpus(linhas: list[Linha], modo: str, vocabulario: int, contexto: int, base
         return out
 
     a, b, c = (fileiras(p) for p in partes)
-    return Corpus(a, b, c, vocab=len(dic.lista), fileiras=True, dic=dic, rotulo0=sep + 1, omite=OMITE), {"rotulos": rotulos, "sep": sep, "exemplos": [len(p) for p in partes]}, partes
+    return Corpus(a, b, c, vocab=len(dic.lista), fileiras=True, dic=dic, rotulo0=sep + 1, omite=OMITE_DECISOES / 100), {"rotulos": rotulos, "sep": sep, "exemplos": [len(p) for p in partes]}, partes
 
 
 def chances(m: ModeloTexto, dic: Dicionario, d: dict[str, Any], texto: str, vale: set[str] | None = None) -> dict[str, Any]:
@@ -128,4 +132,4 @@ def prova(m: ModeloTexto, dic: Dicionario, d: dict[str, Any], linhas: list[Linha
     return {"certos": sum(q["certo"] for q in casos), "total": len(casos), "casos": casos[:12]}
 
 
-__all__ = ["COLUNAS", "CONVERSAR", "CORRECAO", "chances", "codificar", "corpus", "limpar", "linhas", "prova"]
+__all__ = ["ACERTO", "COLUNAS", "CONVERSAR", "CORRECAO", "PROVA", "chances", "codificar", "corpus", "limpar", "linhas", "prova"]

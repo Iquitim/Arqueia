@@ -56,29 +56,56 @@ export const estado = (k) => st.estado[k];
 export function alternarFoco() { foco = !foco; aplicar(); if (foco) recado("Modo foco. F11 volta aos painéis."); }
 export function padrao() { meu = false; porte = ""; foco = false; lembrar("paineis", null); ajustar(); aplicar(); recado("Os painéis voltaram ao lugar de origem e se ajustam à janela."); }
 
-/* Menu de um painel: onde fica e o que fazer com ele. */
+/* Menus. Um item pode fazer algo, ligar e desligar (``liga``), ser uma escolha (``marca``) ou abrir outros ao lado (``sub``). */
 let menuAberto = null;
-export function fecharMenu() { menuAberto?.remove(); menuAberto = null; }
+const val = (x) => (typeof x === "function" ? x() : x);
+export function fecharMenu() { if (!menuAberto) return; for (const m of $$(".menu")) m.remove(); menuAberto = null; }
+function tela1(itens, nivel) {
+  const m = document.createElement("div");
+  m.className = "menu"; m.setAttribute("role", "menu"); m.nivel = nivel;
+  m.innerHTML = itens.map((i, n) => { if (!i) return "<hr>"; const on = val(i.liga ?? i.marca), papel = i.liga !== undefined ? "menuitemcheckbox" : i.marca !== undefined ? "menuitemradio" : "menuitem"; return `<button role="${papel}" data-i="${n}" class="${i.perigo ? "perigo" : ""}" ${papel === "menuitem" ? "" : `aria-checked="${!!on}"`} ${i.sub ? 'aria-haspopup="menu" aria-expanded="false"' : ""} ${i.dica ? `data-dica="${i.dica}"` : ""} ${i.fora ? "disabled" : ""}>${i.liga !== undefined ? `<i class="marca-m">${ic("certo")}</i>` : i.marca !== undefined && !i.ic ? `<i class="marca-r"></i>` : ic(i.ic || "certo")}<span>${i.nome}</span>${i.valor ? `<em>${val(i.valor)}</em>` : ""}${i.tecla ? `<kbd>${i.tecla}</kbd>` : i.sub ? ic("seta") : i.marca !== undefined && i.ic && on ? ic("certo") : ""}</button>`; }).join("");
+  const fecharSub = () => { for (const q of $$(".menu")) if (q.nivel > nivel) q.remove(); $$('[aria-expanded="true"]', m).forEach((b) => b.setAttribute("aria-expanded", "false")); };
+  const abrirSub = (b, foca) => {
+    if (b.getAttribute("aria-expanded") !== "true") {
+      fecharSub();
+      const s = tela1(itens[b.dataset.i].sub, nivel + 1), r = b.getBoundingClientRect(); m.parentElement.append(s); b.setAttribute("aria-expanded", "true"); s.dono = b;
+      const q = s.getBoundingClientRect(); s.style.left = `${r.right + 4 + q.width > innerWidth ? Math.max(6, r.left - q.width - 4) : r.right + 4}px`; s.style.top = `${Math.max(6, Math.min(innerHeight - q.height - 6, r.top - 6))}px`;
+    }
+    if (foca) $$(".menu").find((q) => q.dono === b)?.querySelector("button")?.focus();
+  };
+  const bs = $$("button", m);
+  bs.forEach((b) => {
+    const i = itens[b.dataset.i];
+    /* O que liga e desliga deixa o menu aberto, para mudar mais de um. */
+    b.onclick = () => { if (i.sub) abrirSub(b, true); else if (i.liga !== undefined) { i.faz(); b.setAttribute("aria-checked", String(!!val(i.liga))); } else { fecharMenu(); i.faz(); } };
+    b.onpointerenter = (e) => { if (e.pointerType !== "mouse") return; if (i.sub) abrirSub(b, false); else fecharSub(); };
+  });
+  m.onkeydown = (e) => {
+    const l = bs.filter((b) => !b.disabled), k = l.indexOf(document.activeElement), b = l[k], ir = { ArrowDown: k + 1, ArrowUp: k - 1 + l.length, Home: 0, End: l.length - 1 }[e.key];
+    if (ir !== undefined) { e.preventDefault(); e.stopPropagation(); fecharSub(); l[ir % l.length].focus(); }
+    else if (e.key === "ArrowRight" && b && itens[b.dataset.i].sub) { e.preventDefault(); e.stopPropagation(); abrirSub(b, true); }
+    else if (nivel && ["ArrowLeft", "Escape"].includes(e.key)) { e.preventDefault(); e.stopPropagation(); const d = m.dono; m.remove(); d.setAttribute("aria-expanded", "false"); d.focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); const d = m.ancora; fecharMenu(); d.focus(); }
+    else if (e.key === "Tab") fecharMenu();
+  };
+  return m;
+}
 export function menu(ancora, itens, onde = document.body) {
   const de = menuAberto?.ancora;
   fecharMenu();
   if (de === ancora) return;
-  const m = document.createElement("div");
-  m.className = "menu"; m.setAttribute("role", "menu"); m.ancora = ancora;
-  m.innerHTML = itens.map((i, n) => (i ? `<button role="menuitem" data-i="${n}" class="${i.perigo ? "perigo" : ""}" ${i.marca ? 'aria-current="true"' : ""} ${i.fora ? "disabled" : ""}>${ic(i.ic)}<span>${i.nome}</span>${i.tecla ? `<kbd>${i.tecla}</kbd>` : i.marca ? ic("certo") : ""}</button>` : "<hr>")).join("");
+  const m = tela1(itens, 0); m.ancora = ancora;
   onde.append(m); /* dentro de uma caixa de diálogo, o menu precisa ficar nela para aparecer por cima */
   const r = ancora.getBoundingClientRect(), q = m.getBoundingClientRect();
   m.style.left = `${Math.max(6, Math.min(innerWidth - q.width - 6, r.right - q.width))}px`; m.style.top = `${r.bottom + 4 + q.height > innerHeight ? Math.max(6, r.top - q.height - 4) : r.bottom + 4}px`;
   menuAberto = m;
-  $$("button", m).forEach((b) => { b.onclick = () => { fecharMenu(); itens[b.dataset.i].faz(); }; });
-  m.onkeydown = (e) => { const bs = $$("button:not(:disabled)", m), i = bs.indexOf(document.activeElement); if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); } else if (e.key === "Escape") { e.stopPropagation(); fecharMenu(); ancora.focus(); } };
   $("button", m)?.focus();
 }
 const menuPainel = (k, b) => menu(b, [
   ...Object.entries(LUGARES).map(([l, [nome, i]]) => ({ nome, ic: i, marca: st.lugar[k] === l, faz: () => mover(k, l) })), null,
-  { nome: st.estado[k] === "faixa" ? "Abrir" : "Recolher", ic: "menos", faz: () => mudar(k, st.estado[k] === "faixa" ? "aberto" : "faixa") }, { nome: "Esconder", ic: "fechar", faz: () => { mudar(k, "oculto"); recado(`${NOMES[k]} escondido. Volta pelo botão Painéis, no topo.`); } }, null, { nome: "Voltar todos ao padrão", ic: "desfazer", faz: padrao },
+  { nome: st.estado[k] === "faixa" ? "Abrir" : "Recolher", ic: "menos", faz: () => mudar(k, st.estado[k] === "faixa" ? "aberto" : "faixa") }, { nome: "Esconder", ic: "fechar", faz: () => { mudar(k, "oculto"); recado(`${NOMES[k]} escondido. Volta pelo menu Exibir, no topo.`); } }, null, { nome: "Voltar todos ao padrão", ic: "desfazer", faz: padrao },
 ]);
-export const menuGeral = (b, mais = []) => menu(b, [...Object.keys(NOMES).map((k) => ({ nome: NOMES[k], ic: ICONES[k], marca: st.estado[k] !== "oculto", faz: () => mudar(k, st.estado[k] === "oculto" ? "aberto" : "oculto") })), null, { nome: "Modo foco", ic: "foco", tecla: "F11", faz: alternarFoco }, { nome: "Voltar ao padrão", ic: "desfazer", faz: padrao }, ...mais]);
+export const itensGerais = () => [...Object.keys(NOMES).map((k) => ({ nome: NOMES[k], liga: () => st.estado[k] !== "oculto", faz: () => mudar(k, st.estado[k] === "oculto" ? "aberto" : "oculto") })), null, { nome: "Voltar ao padrão", ic: "desfazer", faz: padrao }];
 
 /* Arrastar pela alça mostra os três lugares. Soltar em um deles troca com quem estava lá. */
 function arrastar(e, k) {
@@ -132,7 +159,7 @@ export function montar(el) {
     b.onkeydown = (e) => { const d = { ArrowLeft: -20, ArrowUp: 20, ArrowRight: 20, ArrowDown: -20 }[e.key]; if (!d) return; e.preventDefault(); st.tam[l] = Math.max(LIMITES[l][0], Math.min(teto(l), st.tam[l] + (l === "direita" ? -d : d))); guardar(); aplicar(); };
     raiz.append(b);
   }
-  addEventListener("pointerdown", (e) => { if (menuAberto && !menuAberto.contains(e.target) && !menuAberto.ancora.contains(e.target)) fecharMenu(); }, true);
+  addEventListener("pointerdown", (e) => { if (menuAberto && !e.target.closest?.(".menu") && !menuAberto.ancora.contains(e.target)) fecharMenu(); }, true);
   addEventListener("resize", () => { ajustar(); aplicar(); });
   ajustar();
   aplicar();

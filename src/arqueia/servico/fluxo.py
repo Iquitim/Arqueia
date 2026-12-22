@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -25,8 +26,8 @@ FAZER: dict[str, Callable[[No, list[Any]], Saida]] = {
 
 # ---------------------------------------------------------------- execução
 class Fluxo:
-    def __init__(self, modelos: Modelos) -> None:
-        self.m = modelos
+    def __init__(self, modelos: Modelos, nome_llm: Callable[[str], str] = str) -> None:
+        self.m, self.nome_llm = modelos, nome_llm
         self.saidas: dict[str, dict[str, Saida]] = {}
 
     def _um(self, pid: str, g: Grafo, no: No, v: dict[str, Any]) -> Saida:
@@ -38,7 +39,7 @@ class Fluxo:
             y, _, _ = extrair(self.m.tabela(pid, no), no.params)
             return Saida(plural(len(y), "período", "períodos"), {"tipo": "dados"})
         if no.tipo == "llm":
-            return Saida(no.params["modelo"] or "escolha o modelo", {"tipo": "dados"})
+            return Saida(self.nome_llm(no.params["modelo"]) or "escolha o modelo", {"tipo": "dados"})
         if no.tipo in ("textos", "midia", "decisoes"):
             if not no.params["arquivo"]:
                 raise ErroArqueia(f"{no.rotulo} ainda está sem dados. Clique no bloco e escolha um arquivo.")
@@ -48,7 +49,7 @@ class Fluxo:
         if fam:
             if fam in RAPIDAS and no.id not in self.m.dep.ler(pid)["usos"]:
                 self.m.salvar(pid, g, no.id)
-            m = v[no.id] = self.m.no_fluxo(pid, no.id)
+            m = v[no.id] = self.m.no_fluxo(pid, no.id).com_prompt(no.params.get("prompt"))
             return Saida(m.ficha["leitura"]["placar"], {"tipo": "modelo", "versao": m.ficha["n"], "familia": fam})
         entradas = []
         for q in g.ligados(no.id):
@@ -74,9 +75,10 @@ class Fluxo:
         saidas = self.saidas.setdefault(pid, {})
         for i in ordenar(entra):
             yield {"no": i, "comecou": True}
+            t0 = time.perf_counter()
             try:
                 s = saidas[i] = self._um(pid, g, g.no(i), v)
-                yield {"no": i, **s.ver()}
+                yield {"no": i, **s.ver(), "ms": round(1000 * (time.perf_counter() - t0), 1)}
             except ErroArqueia as x:
                 saidas.pop(i, None)
                 yield {"no": i, "falta": x.mensagem}

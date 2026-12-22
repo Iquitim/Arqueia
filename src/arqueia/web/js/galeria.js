@@ -4,6 +4,7 @@ import { cat, P } from "./projeto.js";
 import { abrirProjeto, garantir } from "./estado.js";
 import { escolherProjeto, salvar } from "./arquivo.js";
 import { menu } from "./paineis.js";
+import { depoisDe, tirar } from "./abas.js";
 
 const ocupa = (d, texto) => { $(".d-miolo", d).inert = true; $("#dialogo-titulo", d).textContent = texto; };
 async function abrir(d, texto, f) { const antes = $("#dialogo-titulo", d).textContent; ocupa(d, texto); await tentar(async () => { const id = await f(); if (id) { await abrirProjeto(id); d.close(); } }); if (d.open) { $(".d-miolo", d).inert = false; $("#dialogo-titulo", d).textContent = antes; } }
@@ -26,8 +27,10 @@ export async function galeria() {
 }
 async function excluir(p) {
   if (await confirmar(`Excluir ${p.nome}?`, "O projeto, os dados e todas as versões dos modelos dele serão apagados deste computador.", "Excluir", true)) {
-    const era = p.id === P.id;
-    if (await tentar(() => api(`/projetos/${p.id}`, { method: "DELETE" })) && era) { const [q] = await api("/projetos"); Object.assign(P, { id: null, nos: [], fios: [] }); await abrirProjeto(q ? q.id : (await api("/projetos", { corpo: { nome: "Novo projeto" } })).id); }
+    const era = p.id === P.id, vizinha = depoisDe(p.id);
+    if (!await tentar(() => api(`/projetos/${p.id}`, { method: "DELETE" }))) return;
+    if (era) { const ps = await api("/projetos"), q = ps.find((r) => r.id === vizinha) || ps[0]; Object.assign(P, { id: null, nos: [], fios: [] }); await abrirProjeto(q ? q.id : (await api("/projetos", { corpo: { nome: "Novo projeto" } })).id); }
+    tirar(p.id);
     recado(`${p.nome} foi excluído.`);
   }
   galeria();

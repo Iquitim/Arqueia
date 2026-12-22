@@ -8,10 +8,10 @@ const RAIZ = resolve(import.meta.dirname, "../.."), CHROME = process.env.CHROME 
 export const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const linha = (p, re) => new Promise((ok, nao) => { let t = ""; const f = (d) => { t += d; const m = re.exec(t); if (m) ok(m); }; p.stdout?.on("data", f); p.stderr.on("data", f); p.on("exit", () => nao(new Error(t))); });
 
-export async function abrir({ tema = "light", w = 1440, h = 900, url, fotos = process.env.FOTOS || join(tmpdir(), "arqueia-fotos") } = {}) {
+export async function abrir({ tema = "light", w = 1440, h = 900, url, servidor = "servir.py", fotos = process.env.FOTOS || join(tmpdir(), "arqueia-fotos") } = {}) {
   mkdirSync(fotos, { recursive: true });
   const pasta = mkdtempSync(join(tmpdir(), "arqueia-tela-")); let srv = null;
-  if (!url) { srv = spawn(join(RAIZ, ".venv/Scripts/python.exe"), [join(RAIZ, "tests/tela/servir.py"), join(pasta, "dados")], { cwd: RAIZ }); [url] = await linha(srv, /http:\S+/); srv.stderr.on("data", (d) => { registro.push(String(d)); }); }
+  if (!url) { srv = spawn(join(RAIZ, ".venv/Scripts/python.exe"), [join(RAIZ, "tests/tela", servidor), join(pasta, "dados")], { cwd: RAIZ }); [url] = await linha(srv, /http:\S+/); srv.stderr.on("data", (d) => { registro.push(String(d)); }); }
   const registro = [], chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${join(pasta, "perfil")}`, "--no-first-run", "--hide-scrollbars", "about:blank"]);
   const [, porta] = await linha(chrome, /127\.0\.0\.1:(\d+)\//);
   let alvo; while (!(alvo = (await (await fetch(`http://127.0.0.1:${porta}/json`)).json()).find((t) => t.type === "page"))) await espera(50);

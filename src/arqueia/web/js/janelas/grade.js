@@ -106,7 +106,7 @@ export async function montar(j) {
   cab.addEventListener("click", (e) => { const b = e.target.closest("[data-col]"); if (b && !e.target.closest("[data-puxa]")) menuColuna(Number(b.dataset.col), b); });
 
   /* ------------------------------------------------------------ editar células */
-  const conferir = (vs) => api(`${j.raiz()}/conferir`, { corpo: { valores: vs } });
+  const conferir = (vs) => api(`${j.raiz()}/conferir`, { corpo: { valores: vs, textos: j.tipo === "textos" } });
   /* ``ps``: [linha guardada, coluna, valor novo]. */
   function por(ps) {
     const antes = ps.map(([i, c]) => { const k = `${i}|${c.k}`; return [k, g.cel.has(k), g.cel.get(k)]; });

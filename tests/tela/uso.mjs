@@ -28,7 +28,7 @@ const lado = await caixa("blocos", "left"), topo = await caixa("blocos", "top");
 await t.arrasta([lado + 90, topo + 18], [1400, 400]); await espera(300);
 ok("painel troca de lado arrastando", (await caixa("blocos", "left")) !== lado, `${lado} → ${await caixa("blocos", "left")}`);
 await foto("u4-paineis");
-await clica("[data-acao=paineis]"); await espera(200); await foto("u5-menu-paineis"); await tecla("Escape");
+await clica("[data-acao=exibir]"); await espera(200); await foto("u5-menu-exibir"); await tecla("Escape");
 await tecla("F11"); await espera(300); await foto("u6-foco"); await tecla("F11"); await espera(200);
 
 /* do zero */

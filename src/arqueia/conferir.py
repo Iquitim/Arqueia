@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import tempfile
 import time
 import traceback
 from pathlib import Path
 from typing import Any
+
+
+def _motor_aberto() -> bool:
+    """O motor dos modelos abertos abre daqui, e as receitas do fine-tuning vieram junto."""
+    from arqueia.abertos import complemento, motor
+
+    r = subprocess.run([str(motor.servidor()), "--version"], env=motor.ambiente(), capture_output=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)  # noqa: S603 (é o motor que vem com a Arqueia)
+    return r.returncode == 0 and all(p.is_file() for p in (complemento.RECEITAS / "treinar.py", complemento.RECEITAS / "placa.txt", motor.pasta_do_motor() / "conversor/convert_lora_to_gguf.py"))
 
 
 def _provar(pasta: Path) -> dict[str, Any]:
@@ -26,6 +35,8 @@ def _provar(pasta: Path) -> dict[str, Any]:
         pagina = c.get(url)
         out["pagina"] = pagina.status_code == 200 and "<title>" in pagina.text
         out["sem_chave_recusa"] = httpx.get(base + "/api/projetos").status_code == 403
+        out["motor_aberto"] = _motor_aberto()
+        out["catalogos"] = [len(c.get("/api/abertos/modelos").raise_for_status().json()["modelos"]), len(c.get("/api/abertos/dados").raise_for_status().json()["bases"])]
         out["exemplos"] = {}
         for e in EXEMPLOS:
             pid = c.post("/api/projetos", json={"exemplo": e}).raise_for_status().json()["id"]
@@ -46,7 +57,7 @@ def _provar(pasta: Path) -> dict[str, Any]:
         out["treino"] = [v["estado"], v.get("mensagem", ""), round(v["segundos"], 1)]
         out["exportar_bytes"] = len(c.get(f"/api/projetos/{licao}/modelos/{cap['id']}/versoes/1/exportar").raise_for_status().content)
     motor.descer()
-    out["ok"] = out["pagina"] and out["sem_chave_recusa"] and all(out["exemplos"].values()) and out["treino"][0] == "concluído" and out["exportar_bytes"] > 1000
+    out["ok"] = out["pagina"] and out["sem_chave_recusa"] and out["motor_aberto"] and min(out["catalogos"]) > 10 and all(out["exemplos"].values()) and out["treino"][0] == "concluído" and out["exportar_bytes"] > 1000
     return out
 
 

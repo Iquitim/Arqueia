@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from arqueia.dominio.blocos import BLOCOS, FAMILIAS
+from arqueia.dominio.receita import NOVAS, conferir
 from arqueia.erros import ErroArqueia, NaoAchado
 
 MAX_NOS, MAX_FIOS = 600, 2000
@@ -38,11 +39,16 @@ class No(BaseModel):
     @property
     def ajustes(self) -> dict[str, Any]:
         """Os ajustes que mudam o modelo. Os que só orientam a tela, ou ainda estão no padrão antigo, não contam."""
+        if self.tipo == "cap_agente":
+            return {k: v for k, v in self.params.items() if k != "exemplos"}
         if self.tipo == "midia":
-            return {k: v for k, v in self.params.items() if k != "quer"}
-        if self.tipo == "cap_texto" and self.params.get("partida", "zero") == "zero":
-            return {k: v for k, v in self.params.items() if k not in ("partida", "base")}
-        return self.params
+            return {k: v for k, v in self.params.items() if k not in ("quer", "fonte")}
+        if self.tipo == "cap_texto":
+            fora = {"prompt"} | {k for k, v in NOVAS.items() if self.params.get(k, v) == v}
+            if self.params.get("partida", "zero") == "zero":
+                fora |= {"partida", "base"}
+            return {k: v for k, v in self.params.items() if k not in fora}
+        return {k: v for k, v in self.params.items() if k != "fonte"}
 
 
 class Fio(BaseModel):
@@ -160,12 +166,13 @@ class Grafo(BaseModel):
         return l[0] if len(l) == 1 else None
 
     # ------------------------------------------------------------ conferência
-    def problemas(self, cap: str) -> list[dict[str, str]]:
+    def problemas(self, cap: str) -> list[dict[str, Any]]:
+        """``conserto``: os ajustes que resolvem, quando há um só jeito óbvio."""
         c, fam = self.no(cap), FAMILIAS[self.familia(cap)]
-        out: list[dict[str, str]] = []
+        out: list[dict[str, Any]] = []
 
-        def falta(no: str, texto: str) -> None:
-            out.append({"no": no, "texto": texto})
+        def falta(no: str, texto: str, conserto: dict[str, Any] | None = None) -> None:
+            out.append({"no": no, "texto": texto, **({"conserto": conserto} if conserto else {})})
 
         self._conferir_fora(c, fam, falta)
         filhos = self.filhos(cap)
@@ -189,6 +196,8 @@ class Grafo(BaseModel):
                     falta(p.id, f"{self.no(q).rotulo} não pode ser ligado a {p.rotulo}.")
         if fam.id == "texto" and not out:
             self._conferir_texto(pecas, falta)
+            for r in conferir(c.params):
+                falta(cap, r)
         return out
 
     def _conferir_fora(self, c: No, fam: Any, falta: Any) -> None:
@@ -211,11 +220,11 @@ class Grafo(BaseModel):
         for p, _ in pecas:
             if p.tipo == "atencao":
                 h = int(p.params["cabecas"])
+                ok = max((q for q in range(1, h + 1) if d % q == 0 and (not rot or (d // q) % 2 == 0)), default=0)
                 if d % h:
-                    ok = max(q for q in range(1, h + 1) if d % q == 0 and (not rot or (d // q) % 2 == 0))
-                    falta(p.id, f"{d} números não se dividem igualmente entre {h} cabeças. Use {ok}.")
+                    falta(p.id, f"{d} números não se dividem igualmente entre {h} cabeças." + (f" Use {ok}." if ok else ""), {"cabecas": ok} if ok else None)
                 elif rot and (d // h) % 2:
-                    falta(p.id, "Com a ordem rotativa, cada cabeça precisa de uma quantidade par de números.")
+                    falta(p.id, "Com a ordem rotativa, cada cabeça precisa de uma quantidade par de números." + (f" Use {ok} cabeças." if ok else ""), {"cabecas": ok} if ok else None)
 
 
 def ordenar(entra: dict[str, list[str]]) -> list[str]:

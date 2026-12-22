@@ -37,7 +37,9 @@ class Fluxo:
         if no.tipo == "serie":
             y, _, _ = extrair(self.m.tabela(pid, no), no.params)
             return Saida(plural(len(y), "período", "períodos"), {"tipo": "dados"})
-        if no.tipo in ("textos", "midia"):
+        if no.tipo == "llm":
+            return Saida(no.params["modelo"] or "escolha o modelo", {"tipo": "dados"})
+        if no.tipo in ("textos", "midia", "decisoes"):
             if not no.params["arquivo"]:
                 raise ErroArqueia(f"{no.rotulo} ainda está sem dados. Clique no bloco e escolha um arquivo.")
             return Saida("pronto", {"tipo": "dados"})

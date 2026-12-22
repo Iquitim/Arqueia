@@ -166,7 +166,7 @@ class Densa(Camada):
 
 
 class Vizinhanca(Camada):
-    """Convolução causal: mistura os últimos pedaços com pesos aprendidos e passa pela GELU."""
+    """Convolução causal: mistura os últimos tokens com pesos aprendidos e passa pela GELU."""
 
     def __init__(self, nome: str, pesos: Pesos, grads: Pesos, janela: int) -> None:
         super().__init__(nome, pesos, grads)

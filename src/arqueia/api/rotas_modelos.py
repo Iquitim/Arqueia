@@ -15,7 +15,9 @@ from arqueia.exportar.pacote import montar
 from arqueia.familias.midia import pedacos as md
 from arqueia.familias.serie import modelo as serie
 from arqueia.familias.tabela import explicar
-from arqueia.familias.texto import dentro
+from arqueia.familias.texto import decidir as dc
+from arqueia.familias.texto import dentro, espaco
+from arqueia.familias.texto.amostragem import Amostragem
 from arqueia.servico.modelos import Pronto
 
 rotas = APIRouter(prefix="/projetos/{pid}/modelos")
@@ -33,7 +35,7 @@ class Ver(BaseModel):
     """Pedido da tela Explorar. ``qual``: número da versão, ``rascunho`` ou ``uso``."""
 
     qual: str = Field(default="uso", pattern=r"^(uso|rascunho|\d{1,6})$")
-    o: Literal["ficha", "desenho", "conta", "caso", "mapa", "olhar", "escrever", "gerar"] = "ficha"
+    o: Literal["ficha", "desenho", "conta", "caso", "mapa", "olhar", "escrever", "gerar", "espaco", "perto", "frase", "decidir"] = "ficha"
     peca: str = ""
     arvore: int = 0
     caso: dict[str, Any] = Field(default_factory=dict)
@@ -43,10 +45,16 @@ class Ver(BaseModel):
     fora: list[str] = Field(default_factory=list, max_length=200)
     pos: int = 0
     cabeca: int = 0
-    ousadia: float = Field(default=0.7, ge=0, le=3)
+    temperatura: float = Field(default=0.7, ge=0, le=3)
+    top_k: int = Field(default=0, ge=0, le=100_000)
+    top_p: float = Field(default=1.0, gt=0, le=1)
     quantos: int = Field(default=40, ge=1, le=400)
     semente: int | None = None
     rotulo: int = 0
+
+    @property
+    def amostragem(self) -> Amostragem:
+        return Amostragem(self.temperatura, self.top_k, self.top_p)
 
 
 @rotas.get("")
@@ -126,7 +134,10 @@ def exportar(lab: Lab, pid: str, cap: str, n: int) -> Response:
 def ver(lab: Lab, pid: str, cap: str, v: Ver) -> Any:
     m = lab.modelos.pegar(pid, cap, v.qual)
     if v.o == "ficha":
-        return {k: m.ficha.get(k) for k in ("familia", "nome", "modelo", "medidas", "leitura", "n", "params")}
+        f = {k: m.ficha.get(k) for k in ("familia", "nome", "modelo", "medidas", "leitura", "n", "params")}
+        if m.modelo.get("escritos"):
+            f["modelo"] = {**m.modelo, "escritos": md.mostrar_escritos(m.modelo.get("midia"), m.modelo["escritos"])}
+        return f
     return {"tabela": _tabela, "serie": _serie, "texto": _texto}[m.fam](m, v)
 
 
@@ -155,19 +166,28 @@ def _serie(m: Pronto, v: Ver) -> Any:
 
 def _texto(m: Pronto, v: Ver) -> Any:
     semente = secrets.randbelow(2**31) if v.semente is None else v.semente
+    if v.o in ("espaco", "perto"):
+        nomes = md.vocabulario(m.midia) if m.midia else m.dic.lista  # type: ignore[union-attr]
+        return espaco.mapa(m.rede, nomes, m.semente, m.antes) if v.o == "espaco" else espaco.perto(m.rede, nomes, v.pos, m.semente, inicio=m.antes)
     if m.midia:
         return _midia(m, v, semente)
     assert m.dic
-    ids = m.dic.codificar(v.texto)
-    if not ids:
+    ids = dc.codificar(m.dic, v.texto, m.rede.contexto, m.decisoes["sep"]) if m.decisoes else m.dic.codificar(v.texto)
+    if not v.texto.strip():
         raise ErroArqueia("Escreva ao menos uma palavra.")
+    if v.o == "decidir" and not m.decisoes or v.o == "escrever" and m.decisoes:
+        raise ErroArqueia("Este modelo não tem essa visão.")
     with m.trava:
+        if v.o == "decidir":
+            return dc.chances(m.rede, m.dic, m.decisoes, v.texto)
         if v.o == "olhar":
-            r = dentro.olhar(m.rede, ids, m.dic.lista, v.fora, v.ousadia)
+            r = dentro.olhar(m.rede, ids, m.dic.lista, v.fora, v.amostragem)
             return {**r, "cortou": len(ids) > len(r["ids"])}
+        if v.o == "frase":
+            return espaco.frase(m.rede, ids, m.dic.lista, v.fora)
         if v.o == "conta":
-            return dentro.conta(m.rede, ids, m.dic.lista, v.fora, v.peca, v.pos, v.cabeca, v.ousadia)
-        saiu = m.rede.escrever(ids, v.quantos, v.ousadia, semente, parar=m.dic.indice.get("\n"))
+            return dentro.conta(m.rede, ids, m.dic.lista, v.fora, v.peca, v.pos, v.cabeca, v.amostragem)
+        saiu = m.rede.escrever(ids, v.quantos, v.amostragem, semente, parar=m.dic.indice.get("\n"))
     inteiro, antes = m.dic.juntar(ids + saiu), m.dic.juntar(ids)
     return {"comeco": antes, "texto": inteiro[len(antes) :], "desconhecidas": [p for p, i in zip(m.dic.cortar(v.texto), ids, strict=True) if i == 0][:10]}
 
@@ -179,12 +199,14 @@ def _midia(m: Pronto, v: Ver, semente: int) -> Any:
     # No meio do desenho há contexto dos dois lados para olhar. O começo sai igual ao da sequência inteira.
     ate = max(2, min(v.quantos, dentro.MAX_PEDACOS, n + 1))
     with m.trava:
-        seq = m.rede.escrever([k + rot], n if v.o == "gerar" else ate - 1, v.ousadia, semente, proibidos=tuple(range(k, m.modelo["vocab"])))
+        seq = m.rede.escrever([k + rot], n if v.o == "gerar" else ate - 1, v.amostragem, semente, proibidos=tuple(range(k, m.modelo["vocab"])))
         if v.o == "gerar":
             return {"rotulo": d["rotulos"][rot], "ids": seq, "semente": semente, **md.mostrar(d, seq)}
         ids, nomes = [k + rot, *seq], md.vocabulario(d)
         if v.o == "olhar":
-            return {**dentro.olhar(m.rede, ids, nomes, v.fora, v.ousadia), "cortou": True}
+            return {**dentro.olhar(m.rede, ids, nomes, v.fora, v.amostragem), "cortou": True}
+        if v.o == "frase":
+            return espaco.frase(m.rede, ids, nomes, v.fora)
         if v.o == "conta":
-            return dentro.conta(m.rede, ids, nomes, v.fora, v.peca, v.pos, v.cabeca, v.ousadia)
+            return dentro.conta(m.rede, ids, nomes, v.fora, v.peca, v.pos, v.cabeca, v.amostragem)
     raise ErroArqueia("Este modelo não tem essa visão.")

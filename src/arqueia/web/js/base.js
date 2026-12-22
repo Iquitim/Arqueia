@@ -95,4 +95,4 @@ export function escolherArquivos(aceita, varios) { return new Promise((r) => { c
 /* Avisa quem pediu quando algo acontece, sem que as partes se conheçam. */
 const ouvintes = {};
 export const ouvir = (nome, f) => { (ouvintes[nome] ||= []).push(f); };
-export const avisar = (nome, ...x) => { for (const f of ouvintes[nome] || []) f(...x); };
+export const avisar = (nome, ...x) => { for (const f of ouvintes[nome] || []) try { f(...x); } catch (e) { console.error(e); } }; // uma parte que falha não para as outras

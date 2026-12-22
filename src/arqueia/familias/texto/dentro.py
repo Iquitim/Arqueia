@@ -7,36 +7,33 @@ from typing import Any
 import numpy as np
 
 from arqueia.erros import ErroArqueia
+from arqueia.familias.texto.amostragem import Amostragem, cortar, softmax
 from arqueia.familias.texto.modelo import COM_CORPO, ModeloTexto
 
-MAX_COLUNAS = 64  # números por pedaço mostrados na tela
+MAX_COLUNAS = 64  # números por token mostrados na tela
 MAX_PEDACOS = 48
+SEM_CORTE = Amostragem(1.0)
 
 
 def lista(a: np.ndarray, casas: int = 3) -> list[Any]:
     return np.round(a.astype(np.float64), casas).tolist()
 
 
-def chances(z: np.ndarray, ousadia: float = 1.0) -> np.ndarray:
-    z = z.astype(np.float64) / max(ousadia, 0.05)
-    p = np.exp(z - z.max(-1, keepdims=True))
-    return p / p.sum(-1, keepdims=True)
-
-
-def _melhores(p: np.ndarray, nomes: list[str], n: int = 8) -> list[list[Any]]:
-    ordem = np.argsort(-p)[:n]
-    return [[nomes[i], round(float(p[i]), 5), int(i)] for i in ordem]
+def _melhores(p: np.ndarray, fica: np.ndarray, nomes: list[str], n: int = 8) -> list[list[Any]]:
+    """[token, chance depois dos cortes, número dele, chance antes dos cortes]. A última nunca é zero para quem foi cortado, e é assim que a tela o reconhece."""
+    ordem = np.argsort(-p, kind="stable")[:n]
+    return [[nomes[i], round(float(fica[i]), 5), int(i), max(round(float(p[i]), 5), 0 if fica[i] else 1e-5)] for i in ordem]
 
 
 def _palpite(m: ModeloTexto, x: np.ndarray, nomes: list[str]) -> list[Any]:
-    """O que o modelo diria se parasse nesta peça: aplica o equilíbrio final e a saída ao que há aqui."""
+    """O que o modelo diria se parasse nesta peça: aplica a normalização final e a saída ao que há aqui."""
     norma = next((m.corpo[p["id"]] for p in m.pecas if p["tipo"] == "norma" and p["id"] in m.fim["de"]), None)
     h = norma.ida(x) if norma else x
-    p = chances((h @ m.tabela_saida() + m.w[f"{m.fim['id']}.vies"])[0])
+    p = softmax((h @ m.tabela_saida() + m.w[f"{m.fim['id']}.vies"])[0])
     return [[nomes[int(q.argmax())], round(float(q.max()), 4)] for q in p]
 
 
-def olhar(m: ModeloTexto, ids: list[int], nomes: list[str], fora: list[str], ousadia: float = 1.0) -> dict[str, Any]:
+def olhar(m: ModeloTexto, ids: list[int], nomes: list[str], fora: list[str], a: Amostragem = SEM_CORTE) -> dict[str, Any]:
     """Resumo da frase inteira: uma faixa por peça, os olhares da atenção e o palpite em cada altura."""
     if not ids:
         raise ErroArqueia("Escreva ao menos uma palavra.")
@@ -53,17 +50,18 @@ def olhar(m: ModeloTexto, ids: list[int], nomes: list[str], fora: list[str], ous
         if "atencao" in v:
             f["atencao"] = lista(v["atencao"][0])
         faixas.append((f, x))
-    for f, x in faixas:  # depois da ida, porque o equilíbrio final guarda a própria conta
+    for f, x in faixas:  # depois da ida, porque a normalização final guarda a própria conta
         f["palpites"] = _palpite(m, x, nomes)
-    p = chances(z, ousadia)
+    p = softmax(z, a.temperatura)
+    fica = cortar(p, a)
     return {
         "ids": ids, "pedacos": [nomes[i] for i in ids], "d": m.d, "faixas": [f for f, _ in faixas],
-        "proximos": [_melhores(q, nomes) for q in p], "diz": [nomes[int(q.argmax())] for q in p],
+        "proximos": [_melhores(q, f, nomes) for q, f in zip(p, fica, strict=True)], "ficaram": [int(n) for n in (fica > 0).sum(-1)], "diz": [nomes[int(q.argmax())] for q in p],
     }
 
 
-def conta(m: ModeloTexto, ids: list[int], nomes: list[str], fora: list[str], peca: str, pos: int, cabeca: int, ousadia: float) -> dict[str, Any]:
-    """Os números de uma peça para um pedaço da frase, prontos para mostrar a fórmula preenchida."""
+def conta(m: ModeloTexto, ids: list[int], nomes: list[str], fora: list[str], peca: str, pos: int, cabeca: int, a: Amostragem) -> dict[str, Any]:
+    """Os números de uma peça para um token da frase, prontos para mostrar a fórmula preenchida."""
     ids = ids[-min(m.contexto, MAX_PEDACOS) :]
     p = next((q for q in m.pecas if q["id"] == peca), None)
     if p is None:
@@ -81,9 +79,11 @@ def conta(m: ModeloTexto, ids: list[int], nomes: list[str], fora: list[str], pec
     elif t == "somar":
         out |= {"partes": [lista(ver[q]["sai"][0, pos]) for q in p["de"]], "soma": lista(v["sai"][0, pos])}
     elif t == "proxima":
-        x, pr = v["sai"][0, pos], chances(z[pos], ousadia)
-        out |= {"entra": lista(x), "forma": list(m.tabela_saida().T.shape), "ousadia": ousadia, "soma_exp": float(np.exp((z[pos].astype(np.float64) - z[pos].max()) / max(ousadia, 0.05)).sum()),
-                "maior": float(z[pos].max()), "itens": [[n, c, round(float(z[pos][i]), 3)] for n, c, i in _melhores(pr, nomes, 10)]}
+        x, pr = v["sai"][0, pos], softmax(z[pos], a.temperatura)
+        fica, y = cortar(pr, a), z[pos].astype(np.float64)
+        out |= {"entra": lista(x), "forma": list(m.tabela_saida().T.shape), "temperatura": 0 if a.certa else a.temperatura, "top_k": a.top_k, "top_p": a.top_p, "corta": a.corta, "ficaram": int((fica > 0).sum()),
+                "soma_exp": 1.0 if a.certa else float(np.exp((y - y.max()) / a.temperatura).sum()),
+                "maior": float(z[pos].max()), "itens": [[n, c, round(float(z[pos][i]), 3), antes] for n, c, i, antes in _melhores(pr, fica, nomes, 10)]}
     else:
         out |= _conta_corpo(m, p, v, pos, cabeca, ver[p["de"][0]]["sai"])
     return out
@@ -117,7 +117,7 @@ def _conta_corpo(m: ModeloTexto, p: dict[str, Any], v: dict[str, Any], pos: int,
 
 
 def _parecidos(tab: np.ndarray, i: int, nomes: list[str]) -> list[list[Any]]:
-    """Pedaços com a lista de números mais parecida, pelo cosseno do ângulo."""
+    """Tokens com a lista de números mais parecida, pelo cosseno do ângulo."""
     n = tab / (np.linalg.norm(tab, axis=1, keepdims=True) + 1e-9)
     c = n @ n[i]
     return [[nomes[j], round(float(c[j]), 3)] for j in np.argsort(-c) if j != i][:6]

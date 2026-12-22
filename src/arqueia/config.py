@@ -58,3 +58,17 @@ def descobrir() -> Pastas:
             raise ErroArqueia(f"A versão portátil guarda tudo ao lado do programa, mas não consegue gravar em {raiz}. Extraia a Arqueia para uma pasta sua, como Documentos ou um pendrive sem proteção.")
         raise ErroArqueia(f"Não consigo gravar em {raiz}. Confira se há espaço no disco e se a pasta permite escrita.")
     return Pastas(raiz, portatil)
+
+
+def guardar_tema(pastas: Pastas, qual: str) -> None:
+    pastas.raiz.mkdir(parents=True, exist_ok=True)
+    (pastas.raiz / "tema.txt").write_text(qual, encoding="utf-8")
+
+
+def tema_guardado(pastas: Pastas) -> str | None:
+    """O tema escolhido da última vez. Sem escolha, quem decide é o Windows."""
+    try:
+        t = (pastas.raiz / "tema.txt").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return t if t in ("claro", "escuro") else None

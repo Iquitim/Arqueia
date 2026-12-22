@@ -10,6 +10,7 @@ from typing import Any
 
 from arqueia.erros import ErroArqueia
 from arqueia.execucao.trabalhador import rodar
+from arqueia.familias.midia.pedacos import mostrar_escritos
 
 Chave = tuple[str, str]  # projeto e cápsula
 
@@ -30,7 +31,7 @@ class Trabalho:
         with self.trava:
             e = dict(self.estado)
             e["curva_estudo"] = [p for p in e["curva_estudo"][-min(len(e["curva_estudo"]), 4000) :] if p[0] > desde]
-            e["curva_prova"], e["escritos"] = list(e["curva_prova"]), list(e["escritos"])
+            e["curva_prova"], e["escritos"] = list(e["curva_prova"]), e["escritos"][-4:]
             return e
 
     def mudar(self, **x: Any) -> None:
@@ -41,13 +42,13 @@ class Trabalho:
         with self.trava:
             e = self.estado
             if tipo == "inicio":
-                e.update(d, estado="executando")
+                e.update({**d, "escritos": mostrar_escritos(d["midia"], d["escritos"])}, estado="executando")
             elif tipo == "passos":
                 e["curva_estudo"].extend(d["pontos"])
                 e["passo"], e["segundos"] = d["pontos"][-1][0], d["segundos"]
             elif tipo == "prova":
                 e["curva_prova"].append([d["passo"], d["erro"], d["acerto"]])
-                e["escritos"].append([d["passo"], d["escrito"]])
+                e["escritos"].extend(mostrar_escritos(e.get("midia"), [[d["passo"], d["escrito"]]]))
             elif tipo == "pausado":
                 e.update(estado="pausado", passo=d["passo"])
             elif tipo == "erro":

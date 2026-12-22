@@ -110,3 +110,24 @@ def test_dividir_o_lote_nao_muda_a_conta():
     for k in g:
         np.testing.assert_allclose(m.g[k], g[k], atol=1e-6)
     eq.fechar()
+
+
+def test_espaco_vizinhos_e_projecao():
+    from arqueia.familias.texto import espaco
+
+    m = ModeloTexto(receita(d=12), 60, 8)
+    tab = m.w["em.tabela"].astype(float)
+    nomes = [f"p{i}" for i in range(60)]
+    v = espaco.perto(m, nomes, 7)["vizinhos"]
+    cos = [tab[j] @ tab[7] / np.linalg.norm(tab[j]) / np.linalg.norm(tab[7]) for j in range(60)]
+    assert [j for j, *_ in v] == [j for j in np.argsort(cos)[::-1] if j != 7][: len(v)]
+    q = espaco.mapa(m, nomes)
+    pontos, total = np.array(q["pontos"]), ((tab - tab.mean(0)) ** 2).sum()
+    assert (pontos**2).sum() / total == pytest.approx(sum(q["variacao"]), abs=1e-3)
+    # Nenhuma outra vista em três direções guarda mais variação que esta.
+    for s in range(20):
+        base, _ = np.linalg.qr(np.random.default_rng(s).normal(size=(12, 3)))
+        assert (((tab - tab.mean(0)) @ base) ** 2).sum() / total <= sum(q["variacao"]) + 1e-9
+    f = espaco.frase(m, [1, 2, 3, 1], nomes, [])
+    assert [a["id"] for a in f["alturas"]] == ["em", "at", "de", "no"] and all(len(a["pontos"]) == 4 and len(a["pontos"][0]) == 3 for a in f["alturas"])
+    assert f["alturas"][0]["parecidos"][0][0] != 0

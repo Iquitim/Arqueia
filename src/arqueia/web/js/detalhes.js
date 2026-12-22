@@ -1,11 +1,14 @@
 /* Painel de detalhes: o que é o bloco escolhido, como ajustar, como se saiu e o que fazer a seguir. */
-import { $, $$, api, avisar, duracao, esc, ic, num, plural, recado, tentar } from "./base.js";
+import { $, $$, api, avisar, duracao, esc, ic, lembrar, num, plural, recado, tentar } from "./base.js";
 import { cat, P } from "./projeto.js";
 import { S, atual, custoDe, doModelo, garantir, mudou, parar, rapido, treinar, treinando } from "./estado.js";
 import { camposHtml, ligarCampos } from "./campos.js";
-import { escolher, secaoDados, trazer, verDados } from "./dados.js";
+import { escolher, secaoDados, trazer, usarExemplo } from "./dados.js";
 import { veredito } from "./graficos.js";
 import { A, C } from "./canvas.js";
+import { notaCurta } from "./lebre.js";
+import { ligarSlm, passosSlm, tecnica } from "./slm.js";
+import { ligarNucleo, notaPrompt, secaoNucleo } from "./nucleo.js";
 
 let el, extras = false, testes = {}, ultimo = null;
 const botao = (dado, icone, texto, classe = "") => `<button class="botao ${classe}" ${dado}>${ic(icone)}${texto}</button>`;
@@ -31,7 +34,7 @@ function medidas(cap, a) {
   const m = a?.medidas, f = P.familia(P.no(cap));
   if (!m) return "";
   const it = (v, t) => `<div class="medida"><strong>${v}</strong><small>${t}</small></div>`;
-  if (f === "texto") return `<div class="medidas">${it(num(m.parametros, 0), "pesos")}${it(duracao(m.segundos), "de treino")}${it(`${num(m.final, 0)}%`, "de acerto na prova final")}${m.pratica ? it(`${m.pratica.certos} de ${m.pratica.total}`, "textos certos na prática") : ""}</div>`;
+  if (f === "texto") return `<div class="medidas">${it(num(m.parametros, 0), "parâmetros")}${it(duracao(m.segundos), "de treino")}${m.decide ? "" : it(`${num(m.final, 0)}%`, "de acerto na prova final")}${m.pratica ? it(`${m.pratica.certos} de ${m.pratica.total}`, m.decide ? "pedidos novos decididos certo" : "textos certos na prática") : ""}</div>`;
   if (f === "serie") return `<div class="medidas">${it(num(m.erro), "de erro médio")}${it(num(m.final), "na prova final")}</div>`;
   if (m.matriz) return `<div class="medidas">${it(num(m.ajuste, 0), "casos novos na prova")}${it(`${num(m.final, 0)}%`, "de acerto na prova final")}</div>`;
   return `<div class="medidas">${it(num(m.r2 * 100, 0) + "%", "da variação explicada")}${it(num(m.final), "de erro na prova final")}</div>`;
@@ -45,19 +48,22 @@ function secaoModelo(n) {
   const falhou = t?.estado === "falhou" ? `<div class="problema">${esc(t.mensagem)}</div>` : "";
   return `<div class="p-secao">${falhou}${parou}${a?.leitura ? `${a.antiga ? `<p class="sec">Do desenho anterior, versão ${s.uso}:</p>` : ""}${veredito(a.leitura)}${medidas(n.id, a)}` : ""}
     ${quer && !parado ? `${fam === "texto" ? '<p class="sec" data-custo>Calculando o tamanho…</p>' : ""}<div class="linha">${botao("data-treinar", fam === "texto" ? "tocar" : "certo", fam === "texto" ? "Treinar" : s.rascunho ? "Salvar versão" : "Calcular e salvar", "principal")}</div>` : ""}
-    ${a ? `<div class="linha">${botao("data-explorar", "dentro", "Explorar", quer ? "" : "principal")}${s.versoes ? botao("data-aba=versoes", "lista", plural(s.versoes, "versão", "versões")) : ""}</div>` : ""}</div>${rapido(n.id) && P.aprendiz(n.id) && !s.problemas.length ? metodosHtml(n) : ""}`;
+    ${a ? `<div class="linha">${botao("data-explorar", "dentro", "Explorar", quer ? "" : "principal")}${s.versoes ? botao("data-aba=versoes", "lista", plural(s.versoes, "versão", "versões")) : ""}</div>` : ""}</div>${rapido(n.id) && P.aprendiz(n.id) ? `${P.aprendiz(n.id).tipo === "lebre" ? notaCurta() : ""}${metodosHtml(n)}` : ""}`;
 }
-/* Todos os métodos na mesma prova, com um clique para trocar. */
+/* Todos os métodos pelo nome conhecido, em grupos. Um clique troca, e o teste põe a nota de cada um ao lado. */
+const primeira = (t) => `${t.split(". ")[0].replace(/\.$/, "")}.`;
 function metodosHtml(n) {
-  const q = testes[n.id], a = S.sit[n.id].assinatura;
-  if (!q || q.a !== a) return `<div class="p-secao">${botao("data-testar", "comparar", q?.espera ? "Testando…" : "Testar todos os métodos")}<small class="sec">Cada método aprende com os mesmos dados e faz a mesma prova.</small></div>`;
-  const max = Math.max(...q.l.filter((x) => x.erro !== undefined).map((x) => x.acerto ?? x.erro));
-  return `<div class="p-secao"><b>Mesma prova, outros métodos</b><div class="metodos">${q.l.map((x) => `<div class="metodo${x.meu ? " eu" : ""}"><span>${esc(cat.blocos[x.tipo].nome)}</span>${x.falta ? `<small class="larga" data-dica="${esc(x.falta)}">não serve aqui</small>` : `<i class="medidor"><i style="width:${Math.max(3, (100 * (x.acerto ?? x.erro)) / max)}%"></i></i><b>${x.acerto !== null && x.acerto !== undefined ? `${num(x.acerto, 0)}%` : num(x.erro)}</b>${x.meu ? "<small>atual</small>" : `<button class="botao mini-b" data-metodo="${x.tipo}" data-dica="${esc({ empate: "Empata com o atual: a diferença pode ser acaso.", melhor: "Melhor que o atual, além do acaso.", pior: "Pior que o atual, além do acaso." }[x.contra?.quem] || "")}">${{ empate: "≈", melhor: "▲", pior: "▼" }[x.contra?.quem] || ""} Usar</button>`}`}</div>`).join("")}</div><small class="sec">${q.l.some((x) => x.acerto !== null && x.acerto !== undefined) ? "Barra maior: mais acertos." : "Barra menor: menos erro."} ≈ quer dizer que a diferença pode ser acaso.</small></div>`;
+  const at = P.aprendiz(n.id), fam = P.familia(n), t = testes[n.id], q = t && t.a === S.sit[n.id].assinatura ? t : null, nota = Object.fromEntries((q?.l || []).map((x) => [x.tipo, x])), pode = !S.sit[n.id].problemas.length, acerta = q?.l.some((x) => x.acerto !== null && x.acerto !== undefined), melhor = q?.l.find((x) => !x.falta)?.tipo;
+  const um = (k) => {
+    const b = cat.blocos[k], x = nota[k], eu = at.tipo === k, sinal = x && !eu && !x.falta ? { empate: "≈", melhor: "▲", pior: "▼" }[x.contra?.quem] || "" : "", diz = { empate: "Empata com o atual: a diferença pode ser acaso.", melhor: "Melhor que o atual, além do acaso.", pior: "Pior que o atual, além do acaso." }[x?.contra?.quem];
+    return `<button class="opcao-metodo${eu ? " eu" : ""}" data-metodo="${k}" aria-pressed="${eu}" data-dica="${esc(x?.falta || diz || b.como)}"><span class="chapa">${ic(b.icone)}</span><span><b>${esc(b.nome)}</b><i>${esc(b.tecnico)}</i><small>${esc(primeira(b.como))}</small></span><em>${x?.falta ? "<small>não serve aqui</small>" : x ? `<b>${sinal} ${acerta ? `${num(x.acerto, 0)}%` : num(x.erro)}</b>${k === melhor ? "<small>menor erro</small>".replace("menor erro", acerta ? "acerta mais" : "erra menos") : ""}` : eu ? "<small>em uso</small>" : ""}</em></button>`;
+  };
+  return `<details class="p-secao metodos-lista" ${lembrar("metodos") === false ? "" : "open"}><summary>Método: <b>${esc(cat.blocos[at.tipo].nome)}</b></summary>${pode ? `<div>${botao("data-testar", "comparar", t?.espera ? "Testando…" : q ? "Testar de novo" : "Testar todos os métodos")}</div><small class="sec">${q ? `${acerta ? "Acertos" : "Erro médio"} de cada um na mesma prova. ▲ melhor que o atual, ▼ pior, ≈ pode ser acaso.${fam === "serie" ? " Quem não cuida do ciclo é testado junto com a peça Ciclo." : ""}` : "Todos aprendem com os mesmos dados e fazem a mesma prova. Clique em um para usar."}</small>` : ""}${cat.grupos_metodos[fam].map(([g, l]) => `<div class="grupo-metodos"><h4>${esc(g)}</h4>${l.map(um).join("")}</div>`).join("")}</details>`;
 }
 function trocaMetodo(n) {
-  const cap = P.no(n.pai), ms = cat.metodos[P.familia(cap)];
-  if (!ms?.includes(n.tipo)) return "";
-  return `<div class="campo"><label for="p-metodo">Método</label><select id="p-metodo">${ms.map((t) => `<option value="${t}" ${t === n.tipo ? "selected" : ""}>${esc(cat.blocos[t].nome)}</option>`).join("")}</select></div>`;
+  const cap = P.no(n.pai), fam = P.familia(cap);
+  if (!cat.metodos[fam]?.includes(n.tipo)) return "";
+  return `<div class="campo"><label for="p-metodo">Método</label><select id="p-metodo">${cat.grupos_metodos[fam].map(([g, l]) => `<optgroup label="${esc(g)}">${l.map((t) => `<option value="${t}" ${t === n.tipo ? "selected" : ""}>${esc(cat.blocos[t].nome)}</option>`).join("")}</optgroup>`).join("")}</select></div>`;
 }
 function solta(n) {
   if (!n.pai || P.caminho(n.pai).has(n.id)) return "";
@@ -83,6 +89,9 @@ function doFio() {
   return `<div class="p-corpo"><h2>Ligação</h2><p><b>${esc(P.nomeDe(a))}</b> entrega ${P.tipoEm(c[a.tipo].sai)} para <b>${esc(P.nomeDe(b))}</b>.</p><div class="linha">${botao("data-remover", "lixo", "Remover ligação")}</div></div>`;
 }
 
+/* Um SLM pronto, ou treinando, mostra primeiro como está. Antes disso, o treino é o fim do terceiro passo. */
+function montarSlm(n) { const cima = treinando(n.id) || S.sit[n.id]?.salva; return `${cima ? secaoModelo(n) : ""}${passosSlm(n, camposHtml(n, extras), cima ? "" : secaoModelo(n))}`; }
+
 /* ---------------------------------------------------------------- pintar */
 export function pintar() {
   const n = P.sel && P.no(P.sel), corpo = $(".pn-corpo", el), desce = corpo.scrollTop, mesmo = ultimo === `${P.id}/${P.sel}`, ativo = document.activeElement, foco = corpo.contains(ativo) && ativo.id;
@@ -94,9 +103,9 @@ export function pintar() {
   else if (!n) corpo.innerHTML = P.id ? inicio() : "";
   else {
     const b = P.bloco(n), fam = P.familia(n), s = S.saidas[n.id];
-    corpo.innerHTML = `${cabeca(n, b)}<div class="p-corpo"><p>${esc(b.como)}</p>${fam ? problemas(n.id) : n.pai ? problemas(n.pai, n.id) : ""}${s?.falta ? `<div class="problema">${esc(s.falta)}</div>` : ""}${solta(n)}
-      ${"arquivo" in n.params ? secaoDados(n) : ""}${n.pai ? trocaMetodo(n) : ""}${camposHtml(n, extras)}${n.tipo === "memoria" ? memoria(n) : ""}${n.tipo === "conhecimento" ? conhecimento(n) : ""}
-      ${fam === "agente" ? `<div class="linha">${botao("data-aba=conversa", "fala", "Conversar", "principal")}${botao("data-abrir", "ajustar", n.aberta ? "Recolher" : "Abrir")}</div>` : fam ? secaoModelo(n) : ""}
+    corpo.innerHTML = `${cabeca(n, b)}<div class="p-corpo"><p>${esc(b.como)}</p>${fam === "texto" && !P.fonteDe(n.id)?.params.arquivo ? "" : fam ? problemas(n.id) : n.pai ? problemas(n.pai, n.id) : ""}${s?.falta ? `<div class="problema">${esc(s.falta)}</div>` : ""}${solta(n)}
+      ${"arquivo" in n.params ? secaoDados(n) : ""}${n.pai ? trocaMetodo(n) : ""}${fam === "texto" ? montarSlm(n) : fam === "agente" ? `<div class="linha">${botao("data-aba=conversa", "fala", "Conversar", "principal")}${botao("data-abrir", "ajustar", n.aberta ? "Recolher" : "Abrir")}</div>${secaoNucleo(n)}${camposHtml(n, extras)}${notaPrompt(n)}` : camposHtml(n, extras)}${n.tipo === "lebre" ? notaCurta() : ""}${n.tipo === "memoria" ? memoria(n) : ""}${n.tipo === "conhecimento" ? conhecimento(n) : ""}
+      ${fam && !["agente", "texto"].includes(fam) ? secaoModelo(n) : ""}
       ${s && !s.falta && P.comSaida(n) ? `<div class="p-secao"><b>${esc(s.linha)}</b><div class="linha">${botao(`data-ver-saida="${n.id}"`, "comparar", "Ver resultado")}</div></div>` : ""}
       ${n.pai && fam === null && P.familia(P.no(n.pai)) !== "agente" && atual(n.pai) && P.caminho(n.pai).has(n.id) ? `<div class="linha">${botao("data-explorar-peca", "dentro", "Ver esta peça por dentro")}</div>` : ""}${ligacoes(n)}${acoes(n)}</div>`;
     ligar(corpo, n);
@@ -117,12 +126,18 @@ function ligar(c, n) {
   const q = (s, f) => { const b = $(s, c); if (b) b.onclick = () => f(b); }, redesenha = () => { avisar("selecao"); };
   $(".p-nome", c).onchange = (e) => { const v = e.target.value.trim(); P.guardar(); if (v && v !== P.bloco(n).nome) n.nome = v; else delete n.nome; mudou(true); redesenha(); };
   $(".p-nome", c).onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
-  ligarCampos(c, n, (k, v, refaz) => { if (k) { P.guardar(`${n.id}.${k}`); n.params[k] = v; mudou(); C.desenhar(); } if (refaz) pintar(); });
+  if (P.familia(n) === "texto") ligarSlm(c, n);
+  if (P.familia(n) === "agente") ligarNucleo(c, n);
+  $$("[data-exemplo-pronto]", c).forEach((b) => { b.onclick = () => { b.disabled = true; usarExemplo(b.dataset.exemploPronto).finally(() => { b.disabled = false; }); }; });
+  $$("[data-trazer-de]", c).forEach((b) => { b.onclick = () => escolher(P.no(b.dataset.trazerDe)); });
+  ligarCampos(c, n, (k, v, refaz) => {
+    if (n.tipo === "cap_texto" && ["partida", "base"].includes(k)) { tecnica(n, k, v); return; } if (k) { P.guardar(`${n.id}.${k}`); n.params[k] = v; mudou(); C.desenhar(); } if (refaz) pintar(); });
   $$("details.mais", c).forEach((d) => { d.ontoggle = () => { if (d.querySelector("[data-campo]")) extras = d.open; }; });
   $$("[data-trazer]", c).forEach((b) => { b.onclick = () => escolher(n); });
   const zona = $(".solta-aqui", c);
   if (zona) { zona.ondragover = (e) => { e.preventDefault(); zona.classList.add("alvo"); }; zona.ondragleave = () => zona.classList.remove("alvo"); zona.ondrop = (e) => { e.preventDefault(); zona.classList.remove("alvo"); trazer(n, [...e.dataTransfer.files]); }; }
-  q("[data-ver-dados]", () => verDados(n));
+  q("[data-ver-dados]", () => A.abrirDados(n.id)); q("[data-sobre-lebre]", () => A.manual("lebre"));
+  const ml = $(".metodos-lista", c); if (ml) ml.ontoggle = () => lembrar("metodos", ml.open);
   $$("[data-corta]", c).forEach((b) => { b.onclick = () => { P.guardar(); P.fios.splice(Number(b.dataset.corta), 1); mudou(); redesenha(); }; });
   $$("[data-ligar]", c).forEach((s) => { s.onchange = () => { if (s.value) A.ligar(...(s.dataset.ligar === "de" ? [s.value, n.id] : [n.id, s.value])); }; });
   q("[data-duplicar]", () => { P.duplicar(n.id); mudou(); redesenha(); });
@@ -133,12 +148,12 @@ function ligar(c, n) {
   q("[data-trocar]", (b) => { P.trocar(n.id, b.dataset.trocar); mudou(); redesenha(); }); q("[data-votar]", (b) => { P.votar(n.id, b.dataset.votar); mudou(); redesenha(); });
   const m = $("#p-metodo", c); if (m) m.onchange = () => { P.trocarMetodo(n.id, m.value); mudou(); redesenha(); };
   q("[data-testar]", () => tentar(async () => { testes[n.id] = { espera: true }; pintar(); try { await garantir(); const a = S.sit[n.id].assinatura; testes[n.id] = { a, l: await api(`${doModelo(n.id)}/testar`, { method: "POST" }) }; } catch (e) { delete testes[n.id]; throw e; } finally { if (P.sel === n.id) pintar(); } }));
-  $$("[data-metodo]", c).forEach((b) => { b.onclick = () => { const a = P.aprendiz(n.id); P.trocarMetodo(a.id, b.dataset.metodo); mudou(); redesenha(); recado(`Agora o método é ${cat.blocos[b.dataset.metodo].nome}. Ctrl+Z volta.`); }; });
+  $$("[data-metodo]", c).forEach((b) => { b.onclick = () => { const a = P.aprendiz(n.id); if (a.tipo === b.dataset.metodo) return; P.trocarMetodo(a.id, b.dataset.metodo); mudou(); redesenha(); recado(`Agora o método é ${cat.blocos[b.dataset.metodo].nome}. Ctrl+Z volta.`); }; });
   const lista = n.tipo === "memoria" ? "itens" : "fatos";
   $$("[data-esquece]", c).forEach((b) => { b.onclick = () => { P.guardar(); n.params[lista].splice(Number(b.dataset.esquece), 1); mudou(); redesenha(); }; });
   const f = $("[data-anota],[data-fato]", c);
   if (f) f.onsubmit = (e) => { e.preventDefault(); const vs = $$("input", f).map((i) => i.value.trim()); if (vs.some((v) => !v)) { recado("Preencha antes de guardar."); return; } P.guardar(); n.params[lista].push(n.tipo === "memoria" ? vs[0] : vs); $$("input", f).forEach((i) => { i.value = ""; i.defaultValue = ""; }); mudou(); ultimo = null; redesenha(); $("[data-anota] input,[data-fato] input", el)?.focus(); };
-  if ($("[data-custo]", c)) custoDe(n.id).then((k) => { const p = $("[data-custo]", c); if (p && k && P.sel === n.id) p.innerHTML = `<b>${num(k.parametros, 0)} pesos</b> e ${num(k.vocabulario, 0)} pedaços conhecidos. O treino deve levar cerca de ${duracao(k.segundos)}.`; }).catch((e) => { const p = $("[data-custo]", c); if (p) p.textContent = e.message; });
+  if ($("[data-custo]", c)) custoDe(n.id).then((k) => { const p = $("[data-custo]", c); if (p && k && P.sel === n.id) p.innerHTML = `<b>${num(k.parametros, 0)} parâmetros</b> e um vocabulário de ${num(k.vocabulario, 0)} tokens. O treino deve levar cerca de ${duracao(k.segundos)}.`; }).catch((e) => { const p = $("[data-custo]", c); if (p) p.textContent = e.message; });
 }
 /* Durante o treino, só o que muda é atualizado. */
 export function passo(cap) { const t = S.treinos[cap]; if (P.sel !== cap || !t) return; const p = $("[data-passos]", el); if (p) { p.textContent = `${t.passo} de ${t.total} passos`; const i = $(".p-secao .progresso i", el); if (i) i.style.width = `${(100 * t.passo) / Math.max(1, t.total)}%`; } }

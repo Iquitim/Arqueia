@@ -256,10 +256,10 @@ class A2a:
         try:
             with self.http.stream(metodo, url, **x) as r:
                 if r.status_code >= 300:
-                    raise ErroArqueia(f"O outro agente respondeu com o código {r.status_code}.")
+                    raise ErroArqueia(f"O agente A2A respondeu com o código {r.status_code}.")
                 q = _ler_corpo(r, self.n)
         except httpx.HTTPError as e:
-            raise ErroArqueia("Não consegui falar com o outro agente. Confira se o endereço está certo e no ar.", repr(e)) from e
+            raise ErroArqueia("Não consegui falar com o agente A2A. Confira se o endereço está certo e no ar.", repr(e)) from e
         except ValueError as e:
             raise ErroArqueia("O endereço respondeu algo que não é A2A.", repr(e)) from e
         if not isinstance(q, dict):
@@ -276,11 +276,11 @@ class A2a:
         elif c.get("url"):
             alvo, self.v1 = c["url"], False
         else:
-            raise ErroArqueia("O outro agente não oferece uma forma de conversa que a Arqueia conheça (JSON-RPC).")
+            raise ErroArqueia("O agente A2A não oferece uma forma de conversa que a Arqueia conheça (JSON-RPC).")
         self.alvo = endereco(urljoin(url, alvo))
         if urlsplit(self.alvo).netloc != urlsplit(url).netloc:
             raise ErroArqueia(f"O cartão do agente manda a conversa para outro servidor, {urlsplit(self.alvo).netloc}. Por segurança, não segui. Use o endereço dele direto.")
-        return {"nome": str(c.get("name", "Outro agente"))[:80], "como": str(c.get("description", ""))[:400], "sabe": [str(s.get("name", ""))[:80] for s in (c.get("skills") or [])[:12]]}
+        return {"nome": str(c.get("name", "Agente A2A"))[:80], "como": str(c.get("description", ""))[:400], "sabe": [str(s.get("name", ""))[:80] for s in (c.get("skills") or [])[:12]]}
 
     def _pedir(self, metodo: str, params: dict[str, Any]) -> dict[str, Any]:
         self.n += 1
@@ -288,7 +288,7 @@ class A2a:
         try:
             return _resultado(r)
         except ErroRemoto as e:
-            raise ErroArqueia(f"O outro agente recusou: {e}") from e
+            raise ErroArqueia(f"O agente A2A recusou: {e}") from e
 
     def perguntar(self, texto: str) -> str:
         import time
@@ -303,9 +303,9 @@ class A2a:
             time.sleep(1)
             saiu, estado, tid = _texto_a2a(self._pedir("GetTask" if self.v1 else "tasks/get", {"id": tid}))
         if estado in ("failed", "rejected", "canceled"):
-            raise ErroArqueia(f"O outro agente não concluiu o pedido. {saiu[:300]}")
+            raise ErroArqueia(f"O agente A2A não concluiu o pedido. {saiu[:300]}")
         if estado not in _FIM:
-            raise ErroArqueia("O outro agente ainda não terminou. Tente de novo mais tarde.")
+            raise ErroArqueia("O agente A2A ainda não terminou. Tente de novo mais tarde.")
         if estado == "input-required":
             saiu = f"Ele precisa de mais informação: {saiu}"
         return (saiu or "Ele respondeu sem texto.")[:20_000]
@@ -331,7 +331,7 @@ def ollama_conversa(modelo: str, falas: list[dict[str, Any]], ferramentas: list[
     try:
         r = httpx.post(f"{base}/api/chat", json={"model": modelo, "messages": falas, "tools": ferramentas, "stream": False}, timeout=httpx.Timeout(600, connect=3), trust_env=False)
     except httpx.HTTPError as e:
-        raise ErroArqueia("O Ollama não respondeu. Abra o Ollama neste computador ou troque o condutor para Regras.", repr(e)) from e
+        raise ErroArqueia("O Ollama não respondeu. Abra o Ollama neste computador ou ligue outro núcleo ao agente.", repr(e)) from e
     if r.status_code == 404:
         raise ErroArqueia(f"O Ollama não tem o modelo {modelo}. Baixe com: ollama pull {modelo}")
     if r.status_code != 200:

@@ -165,6 +165,12 @@ def escolher(texto: str, fs: list[Ferramenta]) -> tuple[Ferramenta, dict[str, An
     return (f, args) if nota >= 1.5 else None
 
 
+def preencher(texto: str, fs: list[Ferramenta]) -> tuple[Ferramenta, dict[str, Any]]:
+    """O bloco já foi escolhido. Falta tirar do pedido os nomes e números que ele usa."""
+    _, args, f = max(((*_pontuar(texto, f), f) for f in fs), key=lambda q: q[0])
+    return f, args
+
+
 def sugestoes(fs: list[Ferramenta]) -> list[str]:
     """Pedidos que funcionam com o que está ligado."""
     out = []

@@ -45,7 +45,7 @@ export async function pintar(s) {
   if (!s.r) return;
   const desce = p.scrollTop, vez = (s.vezP = (s.vezP || 0) + 1);
   if (s.aba === "mapa") { await mapa(s, p); return; }
-  if (s.aba === "prova") { prova(s, p); return; }
+  if (s.aba === "prova") { p.innerHTML = provaHtml(s.f); return; }
   const peca = s.m.pecas.find((q) => q.id === s.peca), chave = `${s.peca}/${s.arvore}`;
   if (s.desenhoDe !== chave) { const d = VER[peca.tipo] ? await s.pede("desenho", { peca: s.peca, arvore: s.arvore }) : null; if (vez !== s.vezP || !s.vivo) return; s.d = d; s.desenhoDe = chave; }
   const c = await s.pede("conta", { peca: s.peca, caso: s.caso });
@@ -94,7 +94,8 @@ async function mapa(s, el) {
 }
 
 /* ---------------------------------------------------------------- prova */
-function prova(s, el) {
-  const md = s.f.medidas, cl = s.m.classes;
-  el.innerHTML = `<div class="ex-prova"><p class="ex-guia">${num(md.ajuste, 0)} casos que o modelo não viu enquanto aprendia. Foi com eles que esta nota foi dada.</p>${veredito(s.f.leitura)}${md.matriz ? `<h3>Onde ele acerta e onde confunde</h3>${matrizHtml(cl, cl, md.matriz)}<p class="sec">A diagonal verde são acertos. Fora dela, cada número é um tipo de engano.</p>` : `<h3>Real contra previsto</h3>${dispersao(md.pares, 560, 380)}<p class="sec">Perto da linha tracejada, acertou. O modelo explica ${num(100 * md.r2, 0)}% da variação.</p>`}<p>Na prova final, com outros casos guardados até o fim: <b>${md.matriz ? `${num(md.final, 1)}% de acerto` : `erro médio de ${num(md.final)}`}</b>.</p></div>`;
+/* Também aparece no painel Resultados. */
+export function provaHtml(f) {
+  const md = f.medidas, cl = f.modelo.classes;
+  return `<div class="ex-prova"><p class="ex-guia">${num(md.ajuste, 0)} casos que o modelo não viu enquanto aprendia. Foi com eles que esta nota foi dada.</p>${veredito(f.leitura)}${md.matriz ? `<h3>Onde ele acerta e onde confunde</h3>${matrizHtml(cl, cl, md.matriz)}<p class="sec">A diagonal verde são acertos. Fora dela, cada número é um tipo de engano.</p>` : `<h3>Real contra previsto</h3>${dispersao(md.pares, 560, 380)}<p class="sec">Perto da linha tracejada, acertou. O modelo explica ${num(100 * md.r2, 0)}% da variação.</p>`}<p>Na prova final, com outros casos guardados até o fim: <b>${md.matriz ? `${num(md.final, 1)}% de acerto` : `erro médio de ${num(md.final)}`}</b>.</p></div>`;
 }

@@ -35,6 +35,16 @@ class No(BaseModel):
         return self.nome or self.bloco.nome
 
 
+    @property
+    def ajustes(self) -> dict[str, Any]:
+        """Os ajustes que mudam o modelo. Os que só orientam a tela, ou ainda estão no padrão antigo, não contam."""
+        if self.tipo == "midia":
+            return {k: v for k, v in self.params.items() if k != "quer"}
+        if self.tipo == "cap_texto" and self.params.get("partida", "zero") == "zero":
+            return {k: v for k, v in self.params.items() if k not in ("partida", "base")}
+        return self.params
+
+
 class Fio(BaseModel):
     de: str
     para: str
@@ -49,6 +59,8 @@ class Grafo(BaseModel):
         ids = {n.id for n in self.nos}
         if len(ids) != len(self.nos):
             raise ErroArqueia("O projeto tem blocos repetidos e não pode ser lido.")
+        self._atualizar()
+        ids = {n.id for n in self.nos}
         for n in self.nos:
             if n.tipo not in BLOCOS:
                 raise ErroArqueia(f"Este projeto usa um bloco que esta versão não conhece: {n.tipo}.")
@@ -57,6 +69,20 @@ class Grafo(BaseModel):
             n.params = {**n.bloco.params, **{k: v for k, v in n.params.items() if k in n.bloco.params}}
         self.fios = [f for f in self.fios if f.de in ids and f.para in ids]
         return self
+
+    def _atualizar(self) -> None:
+        """Projetos até a 0.2.0 guardavam o LLM e o prompt de sistema dentro do orquestrador. Hoje o LLM é um bloco, e o prompt é do agente."""
+        por = {n.id: n for n in self.nos}
+        for n in list(self.nos):
+            a = por.get(n.pai or "")
+            if n.tipo != "condutor" or a is None or "tipo" not in n.params:
+                continue
+            if n.params.get("instrucoes"):
+                a.params.setdefault("instrucoes", n.params["instrucoes"])
+            if n.params["tipo"] == "ollama" and (i := f"llm-{n.id}"[:40]) not in por:
+                self.nos.append(No(id=i, tipo="llm", x=a.x - 300, y=a.y + 130, params={"modelo": str(n.params.get("modelo", ""))}))
+                self.fios.append(Fio(de=i, para=a.id))
+            del n.params["tipo"]
 
     # ------------------------------------------------------------ consulta
     def no(self, nid: str) -> No:
@@ -81,6 +107,23 @@ class Grafo(BaseModel):
         fontes = FAMILIAS[self.familia(cap)].fontes
         return next((n for n in self.ligados(cap) if n.tipo in fontes), None)
 
+    def decide(self, n: No) -> bool:
+        """Um SLM ensinado com exemplos de decisão."""
+        return n.tipo == "cap_texto" and (f := self.fonte(n.id)) is not None and f.tipo == "decisoes"
+
+    def nucleo(self, cap: str) -> No | None:
+        """O modelo de linguagem que decide pelo agente. Sem ele, valem só regras."""
+        return next((n for n in self.ligados(cap) if n.tipo == "llm" or self.decide(n)), None)
+
+    def opcoes(self, cap: str) -> dict[str, str]:
+        """O que o agente pode escolher: nome da opção → bloco. A memória tem duas ações."""
+        out = {n.rotulo: n.id for n in self.ligados(cap) if n.tipo != "llm" and not self.decide(n)}
+        usados = self.usados(cap)
+        for n in self.filhos(cap):
+            if n.id in usados and n.bloco.sai == "apoio":
+                out |= {f"{n.rotulo}: guardar": n.id, f"{n.rotulo}: ler": n.id} if n.tipo == "memoria" else {n.rotulo: n.id}
+        return out
+
     def usados(self, cap: str) -> set[str]:
         """As peças que levam à saída da cápsula. As demais estão soltas e não fazem parte do modelo."""
         ultima = FAMILIAS[self.familia(cap)].ultima
@@ -103,9 +146,9 @@ class Grafo(BaseModel):
         """Muda quando muda algo que altera o modelo. Mover ou renomear blocos não conta."""
         fonte = self.fonte(cap)
         corpo = [
-            self.no(cap).params,
+            self.no(cap).ajustes,
             sorted([p.id, p.tipo, p.params, de] for p, de in self.pecas(cap)),
-            [fonte.tipo, fonte.params] if fonte else None,
+            [fonte.tipo, fonte.ajustes] if fonte else None,
         ]
         return hashlib.sha256(json.dumps(corpo, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
@@ -124,12 +167,7 @@ class Grafo(BaseModel):
         def falta(no: str, texto: str) -> None:
             out.append({"no": no, "texto": texto})
 
-        if fam.fontes:
-            fonte = self.fonte(cap)
-            if fonte is None:
-                falta(cap, f"{c.rotulo} não tem com o que aprender. Ligue a ele {BLOCOS[fam.fontes[0]].nome}.")
-            elif "arquivo" in fonte.params and not fonte.params["arquivo"]:
-                falta(cap, f"{fonte.rotulo} ainda está sem dados. Clique no bloco e escolha um arquivo.")
+        self._conferir_fora(c, fam, falta)
         filhos = self.filhos(cap)
         for t in (fam.primeira, fam.ultima):
             n = sum(p.tipo == t for p in filhos)
@@ -152,6 +190,20 @@ class Grafo(BaseModel):
         if fam.id == "texto" and not out:
             self._conferir_texto(pecas, falta)
         return out
+
+    def _conferir_fora(self, c: No, fam: Any, falta: Any) -> None:
+        """O que chega de fora à cápsula: os dados de um modelo ou o núcleo de um agente."""
+        if fam.id == "agente" and (n := self.nucleo(c.id)) and n.tipo == "llm" and not str(n.params["modelo"]).strip():
+            falta(n.id, f"Escolha qual modelo {n.rotulo} usa. Ele é o núcleo de {c.rotulo}.")
+        if not fam.fontes:
+            return
+        fonte = self.fonte(c.id)
+        if fonte is None:
+            falta(c.id, f"{c.rotulo} não tem com o que aprender. Ligue a ele {BLOCOS[fam.fontes[0]].nome}.")
+        elif "arquivo" in fonte.params and not fonte.params["arquivo"]:
+            falta(c.id, f"{fonte.rotulo} ainda está sem dados. {'Crie os exemplos em Detalhes.' if fonte.tipo == 'decisoes' else 'Clique no bloco e escolha um arquivo.'}")
+        elif c.params.get("partida") == "ajuste" and not c.params.get("base"):
+            falta(c.id, "Fine-tuning continua de um modelo pronto. Escolha de qual, em Continuar de.")
 
     def _conferir_texto(self, pecas: list[tuple[No, list[str]]], falta: Any) -> None:
         d = next((int(p.params["d"]) for p, _ in pecas if p.tipo == "embedding"), 0)

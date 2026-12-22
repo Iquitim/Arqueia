@@ -1,6 +1,6 @@
 /* Abre o Explorar de cada modelo dos exemplos, passa por todas as abas e peças e procura erros na tela. */
 import { abrir } from "./nav.mjs";
-const EX = process.argv[2] ? process.argv[2].split(",") : ["central", "licao", "metodos", "preco", "previsoes", "oficina", "desenhos", "sons", "videos"], tema = process.argv[3] || "light";
+const EX = process.argv[2] ? process.argv[2].split(",") : ["central", "licao", "metodos", "preco", "previsoes", "lebre", "oficina", "desenhos", "sons", "videos"], tema = process.argv[3] || "light";
 const t = await abrir({ tema });
 await t.js(`document.querySelector("#dialogo").close()`);
 for (const ex of EX) {

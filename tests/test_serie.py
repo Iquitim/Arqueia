@@ -38,6 +38,7 @@ def test_nao_ve_o_futuro_e_a_conta_fecha(tipo):
     pura = {
         "ultimo": lambda: k["ultimo"], "semana": lambda: k["valor"], "media": lambda: np.mean(k["valores"]), "suave": lambda: k["nivel"] + k["velocidade"] * k["erro"],
         "tendencia": lambda: k["nivel"] + k["direcao"], "autorreg": lambda: np.dot(k["w"], k["x"]) + k["b"], "floresta_serie": lambda: np.mean(k["votos"]), "provas": lambda: k["nivel"],
+        "holtwinters": lambda: k["nivel"] + k["direcao"] + k["parte"], "arima": lambda: k["base"] + k["c"] + np.dot(k["w"], k["x"]) + np.dot(k["t"], k["erros"]), "boosting_serie": lambda: k["inicio"] + sum(k["somas"]), "lebre": lambda: k["sai"],
     }[tipo]()
     assert pura == pytest.approx(c["sai"], abs=1e-3) and c["sai"] + c["ciclo"] == pytest.approx(res.modelo["frente"][0], abs=1e-3)
     assert len(res.modelo["frente"]) == 5 and res.modelo["nomes_frente"][0] == "2026-05-31"

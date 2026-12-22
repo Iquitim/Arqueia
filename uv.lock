@@ -44,11 +44,12 @@ wheels = [
 
 [[package]]
 name = "arqueia"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "lebre" },
     { name = "numpy" },
     { name = "openpyxl" },
     { name = "pillow" },
@@ -75,6 +76,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.120" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "lebre", specifier = ">=0.4.2,<0.5" },
     { name = "numpy", specifier = ">=2.3" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "pillow", specifier = ">=12" },
@@ -280,6 +282,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/d5/1d/537ab090f302b838943a1b56497dd53059b9a9b46a074936470173a2e207/joblib-1.6.0.tar.gz", hash = "sha256:2ccc96785b12046c08fd6d55839c12857831b54a3c1673ffadd2f04bfc4eda03", size = 327903, upload-time = "2026-08-31T09:39:04.122Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl", hash = "sha256:3dbbf9f6e4b592a2357b854608e980fe6390d131d7a82f011a377ef2ebef7aba", size = 306115, upload-time = "2026-08-31T09:39:02.298Z" },
+]
+
+[[package]]
+name = "lebre"
+version = "0.4.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ed/4c/62c8d35e0e9adf183300ae48dae261b50e4c1b50c8025df457dc6f55b5eb/lebre-0.4.2.tar.gz", hash = "sha256:16e927afdfec2609b75fcf6a248494e217869e8a0d1f748e1afb06ce0100f5d2", size = 29224264, upload-time = "2026-12-05T15:22:23.041Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b0/47/61ab6b5d8593b6bbf9088cb61fb32f6ab08d14604872efb590dae77c135b/lebre-0.4.2-py3-none-any.whl", hash = "sha256:bba1e485c38d53506ff80efea3b9b8bd4ab2db4331332db57566f2de7eaafa83", size = 46901, upload-time = "2026-12-05T15:22:20.764Z" },
 ]
 
 [[package]]

@@ -44,6 +44,8 @@ export async function atualizar() { const pid = P.id, s = await api(`${base()}/m
 
 /* ---------------------------------------------------------------- projeto */
 export async function abrirProjeto(id, executar = true) {
+  /* Mudanças não salvas em uma janela de dados pertencem ao projeto que vai sair. */
+  if (P.id && S.perguntar && !(await S.perguntar())) throw new DOMException("A pessoa desistiu", "AbortError");
   await garantir().catch(() => {});
   const p = await api(`/projetos/${id}`);
   carregar(p);
@@ -63,7 +65,7 @@ export const treinando = (cap) => vivo(S.treinos[cap] || S.sit[cap]?.treino);
 export function selo(cap) {
   const s = S.sit[cap], t = S.treinos[cap] || s?.treino;
   if (!s) return ["", "…"];
-  if (P.familia(P.no(cap)) === "agente") return s.problemas.length ? ["erro", "! Ajustar"] : ["bom", "✓ Pronto"];
+  if (P.familia(P.no(cap)) === "agente") { const q = s.nucleo; return s.problemas.length ? ["erro", "! Ajustar"] : !q ? ["", "Só regras"] : !q.pronto ? ["aviso", "Falta treinar"] : q.faltam.length ? ["aviso", "Falta ensinar"] : ["bom", "✓ Pronto"]; }
   if (vivo(t)) return ["", { "na fila": "Na fila", preparando: "Preparando", pausando: "Pausando" }[t.estado] || "Aprendendo"];
   if (s.problemas.length || s.erro) return ["erro", "! Ajustar"];
   if (t && ["pausado", "interrompido"].includes(t.estado)) return ["aviso", "Pausado"];
@@ -71,7 +73,7 @@ export function selo(cap) {
   if (l && l.nivel === 0) return ["erro", "Fraco"];
   if (s.salva) return ["bom", s.salva === s.uso ? "✓ Pronto" : `✓ v${s.salva}`];
   if (s.rascunho) return ["aviso", "Não salvo"];
-  return ["aviso", s.versoes ? "Mudou: treine" : "Sem treino"];
+  return ["aviso", s.versoes ? "Mudou" : "Sem treino"];
 }
 /* O que mostrar do modelo: o desenho atual ou, se ele ainda não aprendeu, a versão em uso. */
 export function atual(cap) {

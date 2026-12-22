@@ -1,8 +1,11 @@
 /* Os ajustes de um bloco, desenhados a partir do catálogo. */
 import { $, $$, api, clone, esc, ic, tentar } from "./base.js";
 import { P } from "./projeto.js";
+import { S } from "./estado.js";
 import { colunasPara } from "./dados.js";
 
+/* De onde um fine-tuning pode continuar: a versão em uso de cada SLM que aprendeu com o mesmo tipo de dado. */
+export const modelosDeBase = (n) => { const t = P.fonteDe(n.id)?.tipo; return P.capsulas().filter((c) => c.tipo === "cap_texto" && P.fonteDe(c.id)?.tipo === t && S.sit[c.id]?.uso).map((c) => [`${c.id}/${S.sit[c.id].uso}`, `${P.nomeDe(c)}, versão ${S.sit[c.id].uso}`]); };
 let ollama = null;
 const lerOllama = async () => { ollama = (await tentar(() => api("/ollama"))) || { no_ar: false, modelos: [] }; };
 
@@ -49,14 +52,21 @@ function um(n, c) {
   if (c.tipo === "faixa") return `<div class="campo"><label for="${id}"><span>${esc(c.nome)}</span><output>${v}${esc(c.un)}</output></label><input type="range" id="${id}" data-campo="${c.k}" data-un="${esc(c.un)}" min="${c.min}" max="${c.max}" step="${c.passo}" value="${v}">${ajuda}</div>`;
   if (c.tipo === "numero") return `<div class="campo">${rot}<input type="text" inputmode="decimal" id="${id}" data-campo="${c.k}" data-numero value="${String(v ?? "").replace(".", ",")}">${ajuda}</div>`;
   if (c.tipo === "linha") return `<div class="campo">${rot}<input type="text" id="${id}" data-campo="${c.k}" value="${esc(v)}" spellcheck="false">${ajuda}</div>`;
-  if (c.tipo === "texto") { const cols = n.tipo === "escrever" ? colunasPara(n) : n.tipo === "calcular" ? colunasPara(n)?.filter((q) => q.tipo === "numero") : null; return `<div class="campo">${rot}<textarea id="${id}" data-campo="${c.k}" rows="4">${esc(v)}</textarea>${cols ? `<div class="fichas">${cols.map((q) => `<button data-por="${esc(q.nome)}">${esc(q.nome)}</button>`).join("")}</div>` : ""}${ajuda}</div>`; }
+  if (c.tipo === "texto") { const cols = n.tipo === "escrever" ? colunasPara(n) : n.tipo === "calcular" ? colunasPara(n)?.filter((q) => q.tipo === "numero") : null; return `<div class="campo">${rot}<textarea id="${id}" data-campo="${c.k}" rows="${n.tipo === "cap_agente" ? 8 : 4}">${esc(v)}</textarea>${cols ? `<div class="fichas">${cols.map((q) => `<button data-por="${esc(q.nome)}">${esc(q.nome)}</button>`).join("")}</div>` : ""}${ajuda}</div>`; }
   if (c.tipo === "coluna") return `<div class="campo">${rot}${selecao(c, v, colunasPara(n), id)}${ajuda}</div>`;
   if (c.tipo === "colunas") {
-    const alvo = P.no(n.pai)?.params.alvo, cols = colunasPara(n), us = cols?.filter((q, i) => q.nome !== (alvo || cols.at(-1).nome));
+    const alvo = P.no(n.pai)?.params.alvo, cols = colunasPara(n), serie = n.tipo === "lebre" && P.fonteDe(n.pai)?.params, prevista = serie && (serie.valor || cols?.filter((q) => q.tipo === "numero").at(-1)?.nome);
+    const us = serie ? cols?.filter((q) => q.tipo === "numero" && q.nome !== prevista && q.nome !== serie.data) : cols?.filter((q) => q.nome !== (alvo || cols.at(-1).nome));
+    if (serie && us && !us.length) return `<div class="campo"><span class="rotulo">${esc(c.nome)}</span><p class="sec">Esta série não tem outras colunas de números. A LEBRE prevê só pelo passado dela.</p></div>`;
     return `<div class="campo"><span class="rotulo">${esc(c.nome)}</span>${us ? `<div class="marcas">${us.map((q) => `<label><input type="checkbox" data-coluna="${esc(q.nome)}" ${v.includes(q.nome) ? "" : "checked"}>${esc(q.nome)}</label>`).join("")}</div>` : '<p class="sec">Ligue dados ao modelo para ver as colunas.</p>'}${ajuda}</div>`;
   }
+  if (c.tipo === "base") {
+    const l = modelosDeBase(n), at = v ? `${v.cap}/${v.n}` : "";
+    if (!l.length) return `<div class="campo"><span class="rotulo">${esc(c.nome)}</span><div class="nota-aviso">Ainda não há um SLM treinado com este tipo de dado. Treine um do zero primeiro.</div></div>`;
+    if (at && !l.some(([k]) => k === at)) l.unshift([at, `${P.no(v.cap) ? P.nomeDe(P.no(v.cap)) : "Modelo que saiu do projeto"}, versão ${v.n}`]);
+    return `<div class="campo">${rot}<select id="${id}" data-campo="base"><option value="">Escolha um SLM</option>${l.map(([k, t]) => `<option value="${k}" ${k === at ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>${ajuda}</div>`;
+  }
   if (c.tipo === "ollama") {
-    if (n.params.tipo !== "ollama") return "";
     if (!ollama) return `<div class="campo" data-espera-ollama>${rot}<p class="sec">Procurando o Ollama…</p></div>`;
     if (!ollama.no_ar) return `<div class="campo">${rot}<div class="nota-aviso">O Ollama não está aberto neste computador. Instale pelo site ollama.com, abra e procure de novo.</div><button class="botao mini-b" data-reler>${ic("refazer")}Procurar de novo</button></div>`;
     return `<div class="campo">${rot}<select id="${id}" data-campo="${c.k}"><option value="">Escolha</option>${ollama.modelos.map((m) => `<option ${m === v ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>${ollama.modelos.length ? ajuda : '<small class="aviso-texto">O Ollama está aberto, mas sem modelos. Baixe um pelo próprio Ollama.</small>'}</div>`;
@@ -67,7 +77,9 @@ function um(n, c) {
 const vem = (n, sai) => P.ligados(n.id).some((q) => P.bloco(q).sai === sai);
 const SO_SE = {
   mcp: { comando: (p) => p.transporte === "programa", endereco: (p) => p.transporte === "endereco" },
-  condutor: { instrucoes: (p) => p.tipo === "ollama", limite: (p) => p.tipo === "ollama" },
+  condutor: { confianca: (p, n) => P.decide(P.nucleo(n.pai)), limite: (p, n) => P.nucleo(n.pai)?.tipo === "llm" },
+  cap_texto: { base: (p) => p.partida === "ajuste" },
+  midia: { quer: (p) => !p.arquivo },
   escrever: { corte: (p) => p.filtro },
   escolher: { limite: (p) => p.objetivo !== "min", minimo: (p) => p.objetivo === "min", por_grupo: (p) => p.grupo },
   filtrar: { juntar: (p) => p.condicoes.length > 1, ordem: (p) => p.ordenar },
@@ -89,6 +101,7 @@ export function ligarCampos(el, n, mudar) {
     if (tipo === "faixa") i.oninput = () => { $("output", i.parentElement).textContent = `${i.value}${i.dataset.un}`; mudar(k, Number(i.value)); };
     else if (tipo === "liga") i.onchange = () => mudar(k, i.checked);
     else if (tipo === "numero") i.onchange = () => { const q = Number(i.value.replace(/\.(?=\d{3}\b)/g, "").replace(",", ".")); if (Number.isFinite(q)) mudar(k, q); else i.value = String(n.params[k]).replace(".", ","); };
+    else if (tipo === "base") i.onchange = () => { const [cap, q] = i.value.split("/"); mudar(k, i.value ? { cap, n: Number(q) } : null, true); };
     else if (i.tagName === "SELECT") i.onchange = () => mudar(k, tipo === "coluna" ? i.value || null : i.value, true);
     else i.onchange = () => mudar(k, i.value);
   });

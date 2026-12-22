@@ -175,6 +175,8 @@ def montar(pid: str, g: Grafo, cap: str, fluxo: Fluxo, mudar: Callable[[str, dic
     """(ferramentas de dentro da Arqueia, avisos). As de fora são abertas depois, com permissão."""
     out, avisos = [], []
     for n in g.ligados(cap):
+        if n.tipo == "llm" or g.decide(n):  # é o núcleo, e não uma ferramenta
+            continue
         try:
             if n.bloco.familia:
                 out.append(_de_modelo(n, fluxo.m.no_fluxo(pid, n.id)))

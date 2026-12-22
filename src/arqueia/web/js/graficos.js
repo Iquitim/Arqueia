@@ -2,8 +2,9 @@
 import { esc, num, pct, tema } from "./base.js";
 
 export const veredito = (l) => `<div class="veredito n${l.nivel}"><strong>${esc(l.placar[0].toUpperCase() + l.placar.slice(1))}</strong><span>${esc(l.titulo)}. ${esc(l.basico)}</span></div>${l.notas.map((n) => `<p class="aviso-texto">${esc(n)}</p>`).join("")}`;
-export const mostraPedaco = (p) => (p === " " ? "␣" : p === "\n" ? "fim da linha" : esc(p));
-export const barras = (itens, classe = "") => `<div class="barras ${classe}">${itens.map(([t, p], i) => `<div class="barra${i === 0 ? " topo" : ""}"><span>${mostraPedaco(t)}</span><i><b style="width:${Math.max(1, p * 100)}%"></b></i><em>${pct(p)}</em></div>`).join("")}</div>`;
+export const mostraPedaco = (p) => (p === " " ? "␣" : p === "\n" ? "fim da linha" : p === "\ufffd" ? "desconhecido" : esc(p));
+/* [nome, chance, chance antes do corte]. Quem o top-k ou o top-p tirou aparece riscado, com a chance que tinha. */
+export const barras = (itens, classe = "") => `<div class="barras ${classe}">${itens.map(([t, p, antes], i) => { const fora = !p && antes > 0; return `<div class="barra${i === 0 ? " topo" : ""}${fora ? " cortada" : ""}" ${fora ? `data-dica="Cortado do sorteio. Tinha ${pct(antes)}"` : ""}><span>${mostraPedaco(t)}</span><i><b style="width:${Math.max(1, (fora ? antes : p) * 100)}%"></b></i><em>${fora ? "fora" : pct(p)}</em></div>`; }).join("")}</div>`;
 const linha = (ps, cor, g = 2.2, extra = "") => (ps.length ? `<polyline points="${ps.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(" ")}" fill="none" stroke="${cor}" stroke-width="${g}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>` : "");
 /* Marcas redondas para um eixo. */
 export function marcas(a, b, n = 4) {
@@ -21,7 +22,7 @@ export function curvaTreino({ estudo, prova, basico, total }, W = 640, H = 200) 
   let ya = a ? y(a[1]) : 0, yb = b ? y(b[1]) : 0;
   if (a && b && Math.abs(ya - yb) < 15) { if (ya > yb) ya = yb + 15; else yb = ya + 15; }
   return `<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Erro durante o treino${b ? `: prova em ${num(b[1])}, básico em ${num(basico)}` : ""}">${marcas(0, topo, 3).map((k) => `<line class="grade-l" x1="${M.l}" x2="${W - M.r}" y1="${y(k)}" y2="${y(k)}"/><text x="${M.l - 7}" y="${y(k) + 4}" text-anchor="end">${num(k, 1)}</text>`).join("")}
-    ${basico ? `<line class="ref" x1="${M.l}" x2="${W - M.r}" y1="${y(basico)}" y2="${y(basico)}"/><text x="${W - M.r - 4}" y="${y(basico) - 6}" text-anchor="end">básico: só o pedaço anterior</text>` : ""}${linha(pe.map(([i, v]) => [x(i), y(v)]), "var(--serie-1)")}${linha(prova.map(([i, v]) => [x(i), y(v)]), "var(--serie-2)")}
+    ${basico ? `<line class="ref" x1="${M.l}" x2="${W - M.r}" y1="${y(basico)}" y2="${y(basico)}"/><text x="${W - M.r - 4}" y="${y(basico) - 6}" text-anchor="end">básico: só o token anterior</text>` : ""}${linha(pe.map(([i, v]) => [x(i), y(v)]), "var(--serie-1)")}${linha(prova.map(([i, v]) => [x(i), y(v)]), "var(--serie-2)")}
     ${a ? `<circle cx="${x(a[0])}" cy="${y(a[1])}" r="4" fill="var(--serie-1)"/><text x="${x(a[0]) + 9}" y="${ya + 4}">Estudo ${num(a[1])}</text>` : ""}${b ? `<circle cx="${x(b[0])}" cy="${y(b[1])}" r="4" fill="var(--serie-2)"/><text x="${x(b[0]) + 9}" y="${yb + 4}">Prova ${num(b[1])}</text>` : ""}
     <text x="${M.l}" y="${H - 5}">início</text><text x="${W - M.r}" y="${H - 5}" text-anchor="end">${num(fim, 0)} passos</text></svg>`;
 }

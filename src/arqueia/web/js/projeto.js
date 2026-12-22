@@ -14,6 +14,12 @@ P.fiosDentro = (cap) => P.fios.filter((f) => P.no(f.de)?.pai === cap);
 P.ligados = (id) => P.fios.filter((f) => f.para === id).map((f) => P.no(f.de));
 P.capsulas = () => P.nos.filter((n) => P.familia(n));
 P.fonteDe = (cap) => P.ligados(cap).find((n) => cat.familias[P.familia(P.no(cap))].fontes.includes(n.tipo)) || null;
+/* Um SLM ensinado com exemplos de decisão serve de núcleo a um agente. */
+P.decide = (n) => n?.tipo === "cap_texto" && P.fonteDe(n.id)?.tipo === "decisoes";
+const ehNucleo = (n) => n?.tipo === "llm" || P.decide(n);
+P.nucleo = (cap) => P.ligados(cap).find(ehNucleo) || null;
+/* O que um SLM cria, conforme os dados: texto, imagem, som, video ou decisoes. */
+P.cria = (cap) => { const f = P.fonteDe(cap); return !f ? null : f.tipo === "textos" ? "texto" : f.tipo === "decisoes" ? "decisoes" : f.params.quer; };
 P.aprendiz = (cap) => { const u = P.caminho(cap), m = cat.metodos[P.familia(P.no(cap))] || [], l = P.filhos(cap).filter((n) => u.has(n.id) && m.includes(n.tipo)); return l.length === 1 ? l[0] : null; };
 
 /* ---------------------------------------------------------------- abrir e desfazer */
@@ -101,8 +107,10 @@ P.arrumarTudo = () => {
 };
 
 /* ---------------------------------------------------------------- criar */
-function novo(tipo, extra) { const n = { id: `n${++conta}`, tipo, x: 0, y: 0, params: clone(cat.blocos[tipo].params), ...extra }; P.nos.push(n); return n; }
+P.novo = novo;
+function novo(tipo, extra) { do conta++; while (P.no(`n${conta}`)); const n = { tipo, x: 0, y: 0, params: clone(cat.blocos[tipo].params), ...extra, id: extra?.id || `n${conta}` }; P.nos.push(n); return n; }
 const fio = (de, para) => { if (!P.fios.some((f) => f.de === de && f.para === para)) P.fios.push({ de, para }); };
+P.fio = fio;
 function numerar(nome) { const usados = P.nos.map((n) => n.nome); let i = 2, s = nome; while (usados.includes(s)) s = `${nome} ${i++}`; return s; }
 P.criarCapsula = (familia, x, y, nome) => {
   const f = cat.familias[familia], c = novo(f.capsula, { x, y, nome, aberta: false }), ps = f.receita.map((t) => novo(t, { pai: c.id }));
@@ -111,7 +119,7 @@ P.criarCapsula = (familia, x, y, nome) => {
   return c;
 };
 /* Um modelo novo nunca nasce sem dados: usa a fonte que existe ou traz uma, ainda vazia. */
-function alimentar(c, familia) { const ts = cat.familias[familia].fontes; if (!ts.length) return; const f = P.nos.find((n) => ts.includes(n.tipo)) || novo(ts[0], { x: c.x - 300, y: c.y + 23 }); fio(f.id, c.id); }
+function alimentar(c, familia) { const ts = cat.familias[familia].fontes.filter((t) => t !== "decisoes"); if (!ts.length) return; const f = P.nos.find((n) => ts.includes(n.tipo)) || novo(ts[0], { x: c.x - 300, y: c.y + 23 }); fio(f.id, c.id); }
 /* Um bloco de decisão já nasce ligado ao que precisa, se existir. */
 function ligarDecisao(n, sel) {
   const b = P.bloco(n), topo = P.nos.filter((q) => !q.pai && q !== n), escolhido = topo.find((q) => q.id === sel);
@@ -126,8 +134,8 @@ P.fioQueAceita = (tipo, cap, depois) => { const fs = P.fiosDentro(cap).filter((f
 P.acrescentar = (tipo, op = {}) => {
   const b = cat.blocos[tipo];
   P.guardar();
-  if (b.familia) { const c = P.criarCapsula(b.familia, op.x, op.y, numerar(b.nome)); if (b.familia === "agente") P.nos.filter((n) => !n.pai && n !== c && P.combina(n.id, c.id) && !P.fios.some((f) => f.de === n.id)).forEach((n) => fio(n.id, c.id)); else alimentar(c, b.familia); return (P.sel = c.id); }
-  if (!b.em) { const n = novo(tipo, { x: op.x, y: op.y }); if (b.entra.length) ligarDecisao(n, op.sel); return (P.sel = n.id); }
+  if (b.familia) { const c = P.criarCapsula(b.familia, op.x, op.y, numerar(b.nome)); if (b.familia === "agente") P.nos.filter((n) => !n.pai && n !== c && P.combina(n.id, c.id) && !P.fios.some((f) => f.de === n.id)).forEach((n) => P.ligar(n.id, c.id)); else alimentar(c, b.familia); return (P.sel = c.id); }
+  if (!b.em) { const n = novo(tipo, { x: op.x, y: op.y }); if (b.entra.length) ligarDecisao(n, op.sel); if (tipo === "llm") { const as = P.capsulas().filter((c) => P.familia(c) === "agente"), a = as.find((c) => c.id === op.sel) || as.find((c) => !P.nucleo(c.id)); if (a) P.ligar(n.id, a.id); } return (P.sel = n.id); }
   let cap = op.pai && P.no(op.pai);
   const nova = !cap;
   if (!cap) { cap = P.criarCapsula(b.em, op.x, op.y, numerar(cat.blocos[cat.familias[b.em].capsula].nome)); P.abrir(cap.id, true); alimentar(cap, b.em); }
@@ -144,15 +152,16 @@ P.acrescentar = (tipo, op = {}) => {
 
 /* ---------------------------------------------------------------- ligar */
 function volta(de, para) { const fila = [de], visto = new Set(); while (fila.length) { const a = fila.pop(); if (a === para) return true; if (visto.has(a)) continue; visto.add(a); P.fios.filter((f) => f.para === a).forEach((f) => fila.push(f.de)); } return false; }
-const serve = (a, b) => { const f = P.familia(a), q = P.bloco(b).aceita; return !f || !q.length || (q.includes(f) && (b.tipo !== "comparar" || P.ligados(b.id).every((m) => P.familia(m) === f))); };
+const serve = (a, b) => { const f = P.familia(a), q = P.bloco(b).aceita; if (b.tipo === "escrever" && P.decide(a)) return false; return !f || !q.length || (q.includes(f) && (b.tipo !== "comparar" || P.ligados(b.id).every((m) => P.familia(m) === f))); };
 P.combina = (de, para) => { const a = P.no(de), b = P.no(para); return !!a && !!b && a !== b && a.pai === b.pai && P.bloco(b).entra.includes(P.bloco(a).sai) && serve(a, b) && !volta(de, para); };
-const TIPOS = { texto: "textos ou imagens", tabela: "uma tabela", serie: "uma série", modelo: "um modelo", apoio: "memória, conhecimento ou ferramentas", resultado: "uma comparação", ids: "pedaços numerados", vetor: "significados", dados: "colunas", dias: "períodos em ordem", palpite: "um palpite", pedido: "um pedido", resposta: "uma resposta" };
+const TIPOS = { texto: "textos ou imagens", tabela: "uma tabela", serie: "uma série", modelo: "um modelo", nucleo: "um LLM para ser o núcleo", apoio: "memória, grafo de conhecimento, servidor MCP ou agente A2A", resultado: "uma comparação", ids: "tokens numerados", vetor: "vetores", dados: "colunas", dias: "períodos em ordem", palpite: "um palpite", pedido: "um pedido", resposta: "uma resposta" };
 P.tipoEm = (t) => TIPOS[t] || t;
 P.porqueNao = (de, para) => {
   const a = P.no(de), b = P.no(para), bb = P.bloco(b);
   if (a.pai !== b.pai) return "As peças de dentro só se ligam na mesma cápsula. Para usar o modelo todo, ligue a cápsula.";
   if (!bb.entra.length) return `${P.nomeDe(b)} é um ponto de partida e não recebe ligações.`;
   if (volta(de, para)) return "Essa ligação criaria uma volta sem fim.";
+  if (b.tipo === "escrever" && P.decide(a)) return `${P.nomeDe(a)} aprendeu a decidir, e não a escrever. Ligue-o a um agente.`;
   if (bb.entra.includes(P.bloco(a).sai) && !serve(a, b)) return b.tipo === "comparar" ? "Só dá para comparar modelos do mesmo tipo." : `${P.nomeDe(b)} não usa esse tipo de modelo. Ele aceita ${bb.aceita.map((f) => cat.blocos[cat.familias[f].capsula].nome).join(" ou ")}.`;
   return `${P.nomeDe(b)} recebe ${bb.entra.map(P.tipoEm).join(" ou ")}, e ${P.nomeDe(a)} entrega ${P.tipoEm(P.bloco(a).sai)}.`;
 };
@@ -162,6 +171,9 @@ P.ligar = (de, para) => {
   const cheio = (f) => f.para === para && (P.bloco(P.no(f.de)).sai === sai || b.tipo === "dimensionar") && (!b.varias || (["aplicar", "escrever"].includes(b.tipo) && (sai === "tabela" || b.tipo === "escrever")));
   P.fios = P.fios.filter((f) => !cheio(f));
   fio(de, para);
+  /* Um agente tem um núcleo só: o novo toma o lugar do antigo. */
+  const novoNucleo = ehNucleo(P.no(de)) ? de : P.decide(P.no(para)) ? para : null;
+  if (novoNucleo) for (const f of P.fios.filter((q) => q.de === novoNucleo && P.familia(P.no(q.para)) === "agente")) P.fios = P.fios.filter((q) => q.para !== f.para || q.de === novoNucleo || !ehNucleo(P.no(q.de)));
 };
 
 /* ---------------------------------------------------------------- mudar */
@@ -187,10 +199,19 @@ P.votar = (id, outro) => {
 };
 P.trocarMetodo = (id, tipo) => {
   P.guardar();
-  const n = P.no(id);
+  const n = P.no(id), dentro = P.filhos(n.pai), ciclo = dentro.find((q) => q.tipo === "ciclo" && P.fios.some((f) => f.de === q.id && f.para === id)), sozinho = cat.trocam_ciclo, dias = ciclo ? ciclo.params.dias : sozinho.includes(n.tipo) ? n.params.dias : null;
   n.tipo = tipo; n.params = clone(cat.blocos[tipo].params); delete n.nome;
+  const antes = (peca, params) => { const e = novo(peca, { pai: n.pai }), f = P.fios.find((q) => q.para === id); Object.assign(e.params, params); if (f) { fio(f.de, e.id); f.de = e.id; } };
+  let mexeu = false;
   /* Vizinhos, regressão e rede precisam das colunas na mesma medida. */
-  if (["vizinhos", "linear", "rede"].includes(tipo) && !P.filhos(n.pai).some((q) => q.tipo === "escala")) { const e = novo("escala", { pai: n.pai }), f = P.fios.find((q) => q.para === id); if (f) { fio(f.de, e.id); f.de = e.id; } P.arrumar(n.pai); }
+  if (["vizinhos", "linear", "rede"].includes(tipo) && !dentro.some((q) => q.tipo === "escala")) { antes("escala"); mexeu = true; }
+  /* Quem já cuida do ciclo dispensa a peça Ciclo. Quem não cuida a recebe de volta, com o mesmo tamanho. */
+  if (sozinho.includes(tipo)) {
+    if (dias) n.params.dias = dias;
+    const usos = ciclo && P.fios.filter((f) => f.de === ciclo.id);
+    if (usos?.length === 1) { const f = P.fios.find((q) => q.para === ciclo.id); if (f) usos[0].de = f.de; P.nos = P.nos.filter((q) => q !== ciclo); P.fios = P.fios.filter((q) => q.de !== ciclo.id && q.para !== ciclo.id); mexeu = true; }
+  } else if (dias > 1 && !ciclo && cat.metodos.serie.includes(tipo)) { antes("ciclo", { dias }); mexeu = true; }
+  if (mexeu) P.arrumar(n.pai);
 };
 P.remover = (id) => {
   const n = P.no(id);
@@ -234,11 +255,11 @@ P.voltarAoDesenho = (cap, d) => {
 /* ---------------------------------------------------------------- resumo de cada bloco em poucas palavras */
 const opcao = (n, k) => { const c = P.bloco(n).campos.find((q) => q.k === k); return (c.opcoes.find(([o]) => o === n.params[k]) || [0, n.params[k]])[1]; };
 const RESUMOS = {
-  tokenizador: (p, n) => `${opcao(n, "modo").toLowerCase()}, vê ${p.contexto}`, embedding: (p) => `${p.d} números`, atencao: (p) => `${p.cabecas} ${p.cabecas === 1 ? "cabeça" : "cabeças"}`, densa: (p, n) => `${p.expansao}×, ${opcao(n, "ativacao")}`, vizinhanca: (p) => `vê ${p.janela} pedaços`,
+  tokenizador: (p, n) => `${opcao(n, "modo").toLowerCase()}, vê ${p.contexto}`, embedding: (p) => `${p.d} dimensões`, atencao: (p) => `${p.cabecas} ${p.cabecas === 1 ? "cabeça" : "cabeças"}`, densa: (p, n) => `${p.expansao}×, ${opcao(n, "ativacao")}`, vizinhanca: (p) => `vê ${p.janela} tokens`,
   colunas: (p) => (p.fora.length ? `sem ${p.fora.join(", ")}` : "todas"), arvore: (p) => `até ${p.prof} perguntas`, floresta: (p) => `${p.arvores} árvores`, boosting: (p) => `${p.rodadas} correções`, vizinhos: (p) => `${p.k} parecidos`, linear: () => "soma de pesos", rede: (p) => `${p.camadas} × ${p.neuronios} neurônios`, bayes: () => "jeito de cada grupo", decisao: (p) => `a partir de ${p.corte}%`,
-  ciclo: (p) => `a cada ${p.dias}`, semana: (p) => `a cada ${p.dias}`, media: (p) => `${p.janela} períodos`, suave: (p) => `corrige ${p.velocidade}%`, tendencia: (p) => `embalo ${p.embalo}%`, autorreg: (p) => `olha ${p.atras}`, floresta_serie: (p) => `${p.arvores} árvores`, provas: (p) => `rigor ${p.rigor}`,
+  ciclo: (p) => `a cada ${p.dias}`, semana: (p) => `a cada ${p.dias}`, media: (p) => `${p.janela} períodos`, suave: (p) => `corrige ${p.velocidade}%`, tendencia: (p) => `embalo ${p.embalo}%`, autorreg: (p) => `olha ${p.atras}`, floresta_serie: (p) => `${p.arvores} árvores`, provas: (p) => `rigor ${p.rigor}`, holtwinters: (p) => `ciclo de ${p.dias}`, arima: (p) => `(${p.atras}, ${p.diferenca ? 1 : 0}, ${p.erros})`, boosting_serie: (p) => `${p.rodadas} correções`, lebre: (p) => (p.dias > 1 ? `ciclo de ${p.dias}` : "sem ciclo"),
   escolher: (p) => (p.objetivo === "min" ? (p.minimo ? `gastar menos, meta de ${num(p.minimo)}` : "falta a meta") : `render mais, até ${num(p.limite)}`), dimensionar: (p) => `${p.recurso}, ${num(p.cada)} por vez`, distribuir: (p) => `em ${plural(p.pessoas, "parte", "partes")}`,
   filtrar: (p) => [p.condicoes.length && plural(p.condicoes.length, "condição", "condições"), p.ordenar && `por ${p.ordenar}`, p.quantos > 0 && `${p.quantos} primeiros`].filter(Boolean).join(", ") || "falta dizer o quê", calcular: (p) => (p.formula ? p.nome : "falta a conta"), resumir: (p, n) => `${opcao(n, "conta").toLowerCase()}${p.grupo ? ` por ${p.grupo}` : ""}`, regras: (p) => (p.regras.length ? plural(p.regras.length, "regra", "regras") : "faltam as regras"), pares: (p) => (p.a && p.b ? `${p.a} e ${p.b}` : "faltam os dois lados"),
-  condutor: (p, n) => (p.tipo === "ollama" ? p.modelo || "escolha o modelo" : opcao(n, "tipo")), memoria: (p) => `${p.itens.length} anotações`, conhecimento: (p) => `${p.fatos.length} fatos`, mcp: (p) => (p.transporte === "programa" ? p.comando : p.endereco) || "falta configurar", a2a: (p) => p.endereco || "falta o endereço",
+  condutor: (p, n) => { const q = P.nucleo(n.pai); return q ? `segue ${P.nomeDe(q)}` : "só regras"; }, llm: (p) => p.modelo || "escolha o modelo", memoria: (p) => plural(p.itens.length, "anotação", "anotações"), conhecimento: (p) => plural(p.fatos.length, "fato", "fatos"), mcp: (p) => (p.transporte === "programa" ? p.comando : p.endereco) || "falta configurar", a2a: (p) => p.endereco || "falta o endereço",
 };
 P.resumo = (n) => RESUMOS[n.tipo]?.(n.params, n) ?? (P.nomeDe(n) === P.bloco(n).nome ? P.bloco(n).tecnico : P.bloco(n).nome);

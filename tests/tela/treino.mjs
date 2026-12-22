@@ -25,7 +25,7 @@ await com(`A.alternar("${tab}")`); await espera(300);
 const antes = await com("return P.nos.length"); await com(`A.acrescentar("escala")`); await espera(900); await foto("t8-peca"); ok("peça entra na cápsula", (await com("return P.nos.length")) === antes + 1);
 await tecla("z", 2); await espera(500); ok("desfazer tira a peça", (await com("return P.nos.length")) === antes);
 const dado = await com(`return P.nos.find(n=>n.tipo==="tabela").id`); await com(`A.ir("${dado}")`); await espera(400);
-await js(`[...document.querySelectorAll("[data-painel=detalhes] button")].find(b=>b.textContent.includes("Ver dados")).click()`); await espera(600); await foto("t9-dados"); await tecla("Escape");
+await js(`[...document.querySelectorAll("[data-painel=detalhes] button")].find(b=>b.textContent.includes("Abrir dados")).click()`); ok("Detalhes abre os dados", await t.ate(`document.querySelector(".janela .jn-resumo")?.textContent`)); await espera(400); await foto("t9-dados"); await clica(".janela [data-fecha]");
 /* arrumação lembrada */
 await js(`(async()=>{(await import("/js/paineis.js")).mover("doca","direita")})()`); await t.cdp("Page.reload"); await espera(500); await t.ate(`document.body?.dataset.pronto==="1"`);
 ok("painéis lembrados ao reabrir", (await js(`document.querySelector("[data-painel=doca]").dataset.lugar`)) === "direita"); await espera(400); await foto("t10-reaberto");

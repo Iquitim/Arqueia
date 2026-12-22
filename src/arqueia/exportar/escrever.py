@@ -6,6 +6,7 @@
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -84,7 +85,7 @@ def vizinhanca(w, i, x, janela):
 
 
 def notas(m, w, ids):
-    """As notas de cada pedaço do dicionário para vir depois de cada posição."""
+    """As notas de cada token do vocabulário para vir depois de cada posição."""
     s, rot, emb = {}, False, None
     for p in m["pecas"]:
         i, t, a = p["id"], p["tipo"], p["params"]
@@ -125,13 +126,24 @@ def carregar(pasta):
         return m, {k[2:]: z[k] for k in z.files}
 
 
-def continuar(m, w, ids, quantos=60, ousadia=0.7, parar=None, proibidos=(0,), semente=None):
+def continuar(m, w, ids, quantos=60, temperatura=0.7, parar=None, proibidos=(0,), semente=None, top_k=0, top_p=1.0):
+    """Temperatura 0 escolhe sempre o mais provável. top_k 0 e top_p 1 não cortam nada."""
     r, ids, n0 = np.random.default_rng(semente), list(ids), len(ids)
     for _ in range(quantos):
         z = notas(m, w, np.array(ids[-m["contexto"] :]))[-1].astype(float)
         z[list(proibidos)] = -np.inf
-        p = np.exp((z - z.max()) / max(ousadia, 0.01))
-        n = int(z.argmax()) if ousadia <= 0.01 else int(r.choice(len(p), p=p / p.sum()))
+        if temperatura <= 0.01:
+            n = int(z.argmax())
+        else:
+            p = np.exp((z - z.max()) / temperatura)
+            p /= p.sum()
+            ordem = np.argsort(-p, kind="stable")
+            if top_k > 0:
+                p[ordem[top_k:]] = 0
+                p /= p.sum()
+            if top_p < 1:
+                p[ordem[np.cumsum(p[ordem]) - p[ordem] >= top_p]] = 0
+            n = int(r.choice(len(p), p=p / p.sum()))
         if n == parar:
             break
         ids.append(n)
@@ -141,9 +153,19 @@ def continuar(m, w, ids, quantos=60, ousadia=0.7, parar=None, proibidos=(0,), se
 if __name__ == "__main__":
     modelo, pesos = carregar(Path(__file__).parent)
     if modelo["midia"]:
-        # Imagens, sons e vídeos: a saída são os números dos pedaços, na ordem do livro que está em modelo.json.
+        # Imagens, sons e vídeos: a saída são os números dos tokens, na ordem do livro que está em modelo.json.
         k, tipo = len(modelo["midia"]["livro"]), int(sys.argv[1]) if len(sys.argv) > 1 else 0
         print(continuar(modelo, pesos, [k + tipo], modelo["midia"]["tamanho"], proibidos=range(k, modelo["vocab"])))
+    elif modelo.get("decisoes"):
+        # Decisões: cada opção é um token especial. O softmax sobre eles é a chance de cada uma.
+        d, q = modelo["dicionario"], modelo["decisoes"]
+        numero = {p: i for i, p in enumerate(d["lista"][: q["sep"]])}
+        limpo = "".join(c for c in unicodedata.normalize("NFD", " ".join(sys.argv[1:]).lower()) if not unicodedata.combining(c))
+        ids = [numero.get(p, 0) for p in cortar(re.sub("[?!]", " ", limpo).strip(), d)][: modelo["contexto"] - 1] + [q["sep"]]
+        z = notas(modelo, pesos, np.array(ids))[-1][q["sep"] + 1 :].astype(float)
+        p = np.exp(z - z.max())
+        for c, r in sorted(zip(p / p.sum(), q["rotulos"], strict=True), reverse=True):
+            print(f"{100 * c:5.1f}%  {r}")
     else:
         d = modelo["dicionario"]
         numero = {p: i for i, p in enumerate(d["lista"])}

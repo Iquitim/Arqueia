@@ -28,6 +28,8 @@ def placar(fam: str, m: dict[str, Any]) -> str:
     """Uma linha para o bloco."""
     if fam == "texto":
         p = m.get("pratica")
+        if m.get("decide"):
+            return f"decide certo em {p['certos']} de {p['total']} pedidos novos"
         return f"acerta {p['certos']} de {p['total']} na prática" if p else f"acerta {pct(m['acerto'])} dos próximos"
     if fam == "serie":
         return f"erra {num(m['relativo'])}% em média"
@@ -44,8 +46,11 @@ def _nivel(fam: str, m: dict[str, Any]) -> tuple[int, str]:
     erro, basico = m["erro"], m["erro_basico"] if fam == "texto" else m["basico"]
     queda = 1 - erro / basico if basico > 0 else 0.0
     if fam == "texto":
-        base = f"Olhando só o pedaço anterior, daria para acertar {pct(m['basico'])}."
-        return (0 if queda <= 0.02 else 1 if queda < 0.15 else 2), base
+        if m.get("decide"):
+            return (0 if queda <= 0.05 else 1 if m["final"] < 50 else 2), f"Escolher sempre a opção mais comum acertaria {pct(m['basico'])}."
+        base = f"Olhando só o token anterior, daria para acertar {pct(m['basico'])}."
+        pouco = queda < 0.15 or m["acerto"] - m["basico"] < 0.25 * (100 - m["basico"])
+        return (0 if queda <= 0.02 else 1 if pouco else 2), base
     base = f"Repetir o valor anterior erraria {num(basico, 2)}." if fam == "serie" else f"Responder sempre {num(m['meio'], 2)}, o valor do meio, erraria {num(basico, 2)}."
     return (0 if queda <= 0.03 else 1 if queda < 0.2 else 2), base
 

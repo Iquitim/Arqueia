@@ -1,7 +1,7 @@
-"""Imagens, sons e vídeos pequenos viram sequências de pedaços, e voltam. O mesmo Transformer aprende todos.
+"""Imagens, sons e vídeos pequenos viram sequências de tokens, e voltam. O mesmo Transformer aprende todos.
 
-- Imagem: cada quadradinho é um pedaço, escolhido de uma paleta aprendida.
-- Som: cada fatia curta é um pedaço, escolhido de uma coleção de timbres aprendida.
+- Imagem: cada quadradinho é um token, escolhido de uma paleta aprendida.
+- Som: cada fatia curta é um token, escolhido de uma coleção de timbres aprendida.
 - Vídeo: os quadros, um depois do outro, na mesma paleta.
 """
 
@@ -131,7 +131,7 @@ def _fatiar(x: np.ndarray) -> np.ndarray:
 
 
 def _livro(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
-    """Escolhe os ``k`` pedaços que melhor representam todos, e troca cada um pelo mais próximo."""
+    """Escolhe os ``k`` tokens que melhor representam todos, e troca cada um pelo mais próximo."""
     from sklearn.cluster import KMeans
 
     plano = x.reshape(-1, x.shape[-1])
@@ -162,7 +162,7 @@ def dividir(seq: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def mostrar(desc: dict[str, Any], ids: list[int]) -> dict[str, Any]:
-    """Pedaços → algo que a tela mostra: quadros de cores ou um WAV."""
+    """Tokens → algo que a tela mostra: quadros de cores ou um WAV."""
     k = len(desc["livro"])
     ids = [min(i, k - 1) for i in ids][: desc["tamanho"]]
     livro = np.array(desc["livro"])
@@ -180,6 +180,11 @@ def mostrar(desc: dict[str, Any], ids: list[int]) -> dict[str, Any]:
         w.writeframes((np.clip(x, -1, 1) * 32000).astype("<i2").tobytes())
     forma = np.abs(x[: len(x) // 120 * 120].reshape(120, -1)).max(1) if len(x) >= 120 else np.abs(x)
     return {"tipo": "som", "wav": "data:audio/wav;base64," + base64.b64encode(s.getvalue()).decode(), "forma": np.round(forma, 3).tolist()}
+
+
+def mostrar_escritos(desc: dict[str, Any] | None, escritos: list[list[Any]]) -> list[list[Any]]:
+    """As amostras do treino guardam tokens. A tela recebe o desenho ou o som de cada uma."""
+    return [[p, mostrar(desc, s) if isinstance(s, list) else s] for p, s in escritos] if desc else escritos
 
 
 def _ondas(mag: np.ndarray) -> np.ndarray:

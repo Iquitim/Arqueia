@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from typing import Any
+from importlib.metadata import version
+from typing import Any, Literal
 
 from fastapi import APIRouter, UploadFile
 from fastapi.responses import Response, StreamingResponse
@@ -13,10 +14,13 @@ from pydantic import BaseModel, Field
 from arqueia import __version__
 from arqueia.agente.rede import ollama_modelos
 from arqueia.api.comum import Lab, baixar
+from arqueia.config import guardar_tema
 from arqueia.dominio.blocos import catalogo
 from arqueia.dominio.grafo import Grafo
 from arqueia.erros import ErroArqueia
 from arqueia.exemplos import galeria
+from arqueia.familias.texto.decidir import OMITE
+from arqueia.familias.texto.treino import RECEITA
 from arqueia.servico import entrada
 
 rotas = APIRouter()
@@ -39,7 +43,14 @@ def saude(lab: Lab) -> dict[str, Any]:
 
 @rotas.get("/catalogo")
 def _catalogo() -> dict[str, Any]:
-    return {**catalogo(), "exemplos": galeria.lista(), "versao": __version__}
+    return {**catalogo(), "receita": {**RECEITA, "omite": OMITE}, "exemplos": galeria.lista(), "versao": __version__, "lebre": version("lebre")}
+
+
+@rotas.put("/tema/{qual}")
+def tema(lab: Lab, qual: Literal["claro", "escuro"]) -> dict[str, bool]:
+    """A janela lê isto antes de a tela existir, para já abrir na cor certa."""
+    guardar_tema(lab.pastas, qual)
+    return {"ok": True}
 
 
 @rotas.get("/ollama")
@@ -109,6 +120,13 @@ def pacote(lab: Lab, pid: str) -> Response:
 def trazer(lab: Lab, pid: str, tipo: str, arquivos: list[UploadFile], lado: int = 12, cores: int = 16) -> dict[str, Any]:
     nome = entrada.receber(lab.dep, pid, tipo, [(a.filename or "arquivo", _ler(a)) for a in arquivos], {"lado": lado, "cores": cores})
     return {"arquivo": nome, "previa": entrada.previa(lab.dep, pid, tipo, nome)}
+
+
+@rotas.post("/projetos/{pid}/dados/exemplo")
+def dado_de_exemplo(lab: Lab, pid: str, qual: Literal["texto", "imagem", "som", "video"]) -> dict[str, Any]:
+    """Dados prontos, para experimentar um SLM antes de ter os seus."""
+    tipo, nome, rotulo = galeria.dado_pronto(lab, pid, qual)
+    return {"arquivo": nome, "previa": entrada.previa(lab.dep, pid, tipo, nome), "nome": rotulo}
 
 
 @rotas.get("/projetos/{pid}/dados/{nome}")

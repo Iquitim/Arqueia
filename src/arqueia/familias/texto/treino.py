@@ -19,12 +19,21 @@ from arqueia.familias.texto.modelo import ModeloTexto
 from arqueia.familias.texto.pedacos import QUEBRA, Dicionario
 
 JANELAS = 64
+MAX_DECISOES = 600  # decisões são curtas: a prova usa quase todas
+
+# A receita do treino. A tela mostra estes mesmos números.
+AQUECE = 1 / 20  # parte dos passos em que a taxa de aprendizado ainda sobe
+PISO = 0.05  # a que fração do topo ela desce no fim
+DECAI = 0.01  # weight decay
+LIMITE = 1.0  # tamanho máximo do gradiente
+RECEITA = {"aquece": AQUECE, "piso": PISO, "decai": DECAI, "limite": LIMITE}
+
 MAX_TEXTO = 20_000_000
 
 
 @dataclass
 class Corpus:
-    """Pedaços numerados, em três partes. ``fileiras``: cada linha é uma sequência completa (mídia)."""
+    """Tokens numerados, em três partes. ``fileiras``: cada linha é uma sequência completa (mídia)."""
 
     estudo: np.ndarray
     ajuste: np.ndarray
@@ -33,6 +42,11 @@ class Corpus:
     fileiras: bool = False
     dic: Dicionario | None = None
     aviso: str = ""
+    rotulo0: int = 0  # quando há decisões, o primeiro token de opção: só ele e os seguintes contam no erro
+    omite: float = 0.0  # parte das palavras escondida em cada lote
+
+    def alvos(self, y: np.ndarray) -> np.ndarray:
+        return np.where(y >= self.rotulo0, y, -1) if self.rotulo0 else y
 
 
 def dividir_texto(texto: str) -> tuple[str, str, str]:
@@ -53,15 +67,16 @@ def dividir_texto(texto: str) -> tuple[str, str, str]:
     return a, b, c
 
 
-def corpus_de_texto(texto: str, modo: str, vocabulario: int, contexto: int) -> Corpus:
+def corpus_de_texto(texto: str, modo: str, vocabulario: int, contexto: int, dic: Dicionario | None = None) -> Corpus:
+    """``dic``: o vocabulário do modelo de partida, no fine-tuning."""
     aviso = ""
     if len(texto) > MAX_TEXTO:
         texto, aviso = texto[:MAX_TEXTO], "O texto é muito grande. Foram usados os primeiros 20 milhões de letras."
     partes = dividir_texto(texto)
-    dic = Dicionario.aprender(partes[0], modo, vocabulario)
+    dic = dic or Dicionario.aprender(partes[0], modo, vocabulario)
     ids = [np.array(dic.codificar(p), np.int64) for p in partes]
     if min(len(i) for i in ids) < contexto + 2:
-        raise ErroArqueia(f"O texto é curto demais para um contexto de {contexto} pedaços. Traga mais texto ou diminua o contexto na peça Pedaços.")
+        raise ErroArqueia(f"O texto é curto demais para um contexto de {contexto} tokens. Traga mais texto ou diminua o contexto na peça Tokens.")
     return Corpus(*ids, vocab=len(dic.lista), dic=dic, aviso=aviso)
 
 
@@ -72,10 +87,10 @@ class Medida:
     por_trecho: np.ndarray
 
 
-def janelas(parte: np.ndarray, contexto: int, fileiras: bool) -> tuple[np.ndarray, np.ndarray]:
+def janelas(parte: np.ndarray, contexto: int, fileiras: bool, maximo: int = JANELAS) -> tuple[np.ndarray, np.ndarray]:
     """Trechos fixos, espalhados pela parte inteira, sempre os mesmos: assim duas versões fazem a mesma prova."""
     if fileiras:
-        q = parte[:JANELAS]
+        q = parte[:maximo]
         return np.maximum(q[:, :-1], 0), q[:, 1:]
     n = min(JANELAS, max(1, (len(parte) - 1) // contexto))
     ini = np.linspace(0, len(parte) - contexto - 1, n).astype(int)
@@ -83,8 +98,9 @@ def janelas(parte: np.ndarray, contexto: int, fileiras: bool) -> tuple[np.ndarra
     return x[:, :-1], x[:, 1:]
 
 
-def medir(m: ModeloTexto, parte: np.ndarray, fileiras: bool = False) -> Medida:
-    x, y = janelas(parte, m.contexto, fileiras)
+def medir(m: ModeloTexto, parte: np.ndarray, c: Corpus | None = None) -> Medida:
+    x, y = janelas(parte, m.contexto, bool(c and c.fileiras), MAX_DECISOES if c and c.rotulo0 else JANELAS)
+    y = c.alvos(y) if c else y
     erros, certos = [], []
     for i in range(0, len(x), 16):
         z, a = m.ida(x[i : i + 16]), y[i : i + 16]
@@ -100,9 +116,9 @@ def medir(m: ModeloTexto, parte: np.ndarray, fileiras: bool = False) -> Medida:
 
 
 def referencia(c: Corpus, contexto: int) -> tuple[float, float]:
-    """O básico: olhar só o pedaço anterior e dizer o que mais costuma vir depois."""
+    """O básico: olhar só o token anterior e dizer o que mais costuma vir depois."""
     if c.fileiras:
-        a, b = np.maximum(c.estudo[:, :-1], 0).ravel(), c.estudo[:, 1:].ravel()
+        a, b = np.maximum(c.estudo[:, :-1], 0).ravel(), c.alvos(c.estudo[:, 1:]).ravel()
         a, b = a[b >= 0], b[b >= 0]
     else:
         a, b = c.estudo[:-1], c.estudo[1:]
@@ -115,7 +131,8 @@ def referencia(c: Corpus, contexto: int) -> tuple[float, float]:
     favorito = np.full(v, int(uni.argmax()))
     prim = np.unique(antes, return_index=True)[1]
     favorito[antes[prim]] = depois[prim]
-    x, y = janelas(c.ajuste, contexto, c.fileiras)
+    x, y = janelas(c.ajuste, contexto, c.fileiras, MAX_DECISOES if c.rotulo0 else JANELAS)
+    y = c.alvos(y)
     vale = y >= 0
     x, y = x[vale], y[vale]
     pos = np.searchsorted(chaves, x * v + y)
@@ -185,7 +202,7 @@ def _corrigir(m: ModeloTexto, e: Estado, taxa: float) -> None:
     norma = float(np.sqrt(sum(float((g * g).sum()) for g in m.g.values())))
     if not np.isfinite(norma):
         raise ErroArqueia("O treino disparou e os números ficaram infinitos. Diminua o tamanho da correção no modelo.")
-    corta = F(min(1.0, 1.0 / (norma + 1e-6)))
+    corta = F(min(1.0, LIMITE / (norma + 1e-6)))
     t = e.passo + 1
     c1, c2 = F(1 - 0.9**t), F(1 - 0.99**t)
     for k, g in m.g.items():
@@ -196,23 +213,26 @@ def _corrigir(m: ModeloTexto, e: Estado, taxa: float) -> None:
         b += F(0.01) * (g * g - b)
         w = m.w[k]
         if w.ndim > 1:
-            w *= F(1 - taxa * 0.01)
+            w *= F(1 - taxa * DECAI)
         w -= F(taxa) * (a / c1) / (np.sqrt(b / c2) + F(1e-8))
 
 
 def _taxa(passo: int, total: int, topo: float) -> float:
-    sobe = max(10, total // 20)
+    sobe = max(10, int(total * AQUECE))
     if passo < sobe:
         return topo * (passo + 1) / sobe
     q = (passo - sobe) / max(1, total - sobe)
-    return topo * (0.05 + 0.95 * 0.5 * (1 + np.cos(np.pi * min(1.0, q))))
+    return topo * (PISO + (1 - PISO) * 0.5 * (1 + np.cos(np.pi * min(1.0, q))))
 
 
 def _lote(c: Corpus, contexto: int, lote: int, semente: int, passo: int) -> tuple[np.ndarray, np.ndarray]:
     r = np.random.default_rng([semente, passo])  # o sorteio depende só do passo: continuar dá o mesmo resultado
     if c.fileiras:
         q = c.estudo[r.integers(0, len(c.estudo), lote)]
-        return np.maximum(q[:, :-1], 0), q[:, 1:]
+        x = np.maximum(q[:, :-1], 0)
+        if c.omite:  # 0 é o token desconhecido; o separador e as opções nunca somem
+            x[(x > 0) & (x < c.rotulo0 - 1) & (r.random(x.shape) < c.omite)] = 0
+        return x, c.alvos(q[:, 1:])
     ini = r.integers(0, len(c.estudo) - contexto - 1, lote)
     x = np.stack([c.estudo[i : i + contexto + 1] for i in ini])
     return x[:, :-1], x[:, 1:]
@@ -223,7 +243,7 @@ def treinar(m: ModeloTexto, c: Corpus, passos: int, lote: int, taxa: float, seme
     cada = max(5, passos // 24)
 
     def prova() -> tuple[str, Any]:
-        q = medir(m, c.ajuste, c.fileiras)
+        q = medir(m, c.ajuste, c)
         e.curva_prova.append([e.passo, q.erro, q.acerto])
         if q.erro < e.melhor_erro:
             e.melhor_erro, e.melhor_passo = q.erro, e.passo
@@ -259,4 +279,4 @@ def _voltas(m: ModeloTexto, c: Corpus, passos: int, lote: int, taxa: float, seme
     yield "fim", e.passo
 
 
-__all__ = ["QUEBRA", "Corpus", "Estado", "corpus_de_texto", "medir", "referencia", "treinar"]
+__all__ = ["QUEBRA", "RECEITA", "Corpus", "Estado", "corpus_de_texto", "medir", "referencia", "treinar"]

@@ -11,6 +11,7 @@ from arqueia.dominio.grafo import No
 from arqueia.erros import ErroArqueia
 from arqueia.familias.tabela import prever as pv
 from arqueia.familias.tabela.modelo import _percorrer_matriz, matriz
+from arqueia.familias.texto.amostragem import Amostragem
 from arqueia.servico import leitura
 from arqueia.servico.leitura import num
 from arqueia.servico.modelos import Pronto
@@ -62,15 +63,17 @@ def preencher(molde: str, linha: dict[str, Any]) -> str:
     return _CHAVE.sub(troca, molde)
 
 
-def continuar(m: Pronto, comeco: str, tamanho: int, ousadia: float = 0.0, semente: int | None = None) -> str:
+def continuar(m: Pronto, comeco: str, tamanho: int, temperatura: float = 0.0, semente: int | None = None) -> str:
     """Continuação de um texto até o fim da linha."""
     if m.dic is None:
         raise ErroArqueia(f"{m.nome} aprendeu com imagens ou sons, e não escreve textos.")
+    if m.decisoes:
+        raise ErroArqueia(f"{m.nome} aprendeu a decidir, e não escreve textos.")
     ids = m.dic.codificar(comeco)
     if not ids:
         raise ErroArqueia("Escreva ao menos uma palavra para o modelo continuar.")
     with m.trava:
-        saiu = m.rede.escrever(ids, tamanho, ousadia, semente, parar=m.dic.indice.get("\n"))
+        saiu = m.rede.escrever(ids, tamanho, Amostragem(temperatura), semente, parar=m.dic.indice.get("\n"))
     return m.dic.juntar(ids[-1:] + saiu)[len(m.dic.juntar(ids[-1:])) :].strip()
 
 

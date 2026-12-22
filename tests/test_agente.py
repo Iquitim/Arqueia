@@ -23,6 +23,17 @@ def central(lab):
     return pid, next(n.id for n in lab.grafo(pid).nos if n.tipo == "cap_agente")
 
 
+@pytest.fixture
+def regras(lab, central):
+    """O mesmo projeto sem o núcleo: o agente segue só regras."""
+    pid, cap = central
+    g = lab.grafo(pid)
+    nucleo = g.nucleo(cap).id
+    g.fios = [f for f in g.fios if f.de != nucleo]
+    lab.dep.gravar_grafo(pid, g)
+    return pid, cap
+
+
 def falar(lab, pid, cap, texto, decisoes=()):
     """Fala e responde às permissões, na ordem. Devolve os itens novos e o que foi pedido."""
     antes = [i["i"] for i in lab.agente.ver(pid, cap)["itens"]]
@@ -43,28 +54,28 @@ def falar(lab, pid, cap, texto, decisoes=()):
     ("Qual a chance de atraso com distância 22 e itens 6?", "Risco de atraso", "atrasou: sim"),
     ("Qual a previsão da demanda para 7 dias?", "Demanda da semana", "•"),
     ("Quantas pessoas em Entregadores? Mostre", "Entregadores", "| pessoas"),
-    ("O que você sabe sobre Bruno?", "Conhecimento", "van azul"),
-    ("Quem atende o Norte?", "Conhecimento", "Carla"),
+    ("O que você sabe sobre Bruno?", "Grafo de conhecimento", "van azul"),
+    ("Quem atende o Norte?", "Grafo de conhecimento", "Carla"),
     ("Lembre que terça tem reunião", "Memória", "Guardei: terça tem reunião"),
     ("O que você lembra?", "Memória", "inventário"),
     ("Qual o maior valor em Prever casos?", "Prever casos", "Maior valor"),
     ("Quantos pedidos de Prever casos são da região Sul?", "Prever casos", "linha"),
     ("Mostre a Rota do dia", "Rota do dia", "ordem"),
 ])
-def test_regras_entendem_pedidos_diretos(lab, central, pedido, bloco, trecho):
-    itens, _ = falar(lab, *central, pedido)
+def test_regras_entendem_pedidos_diretos(lab, regras, pedido, bloco, trecho):
+    itens, _ = falar(lab, *regras, pedido)
     passo = next(i for i in itens if i["quem"] == "passo")
     assert passo["ferramenta"] == bloco, itens
     assert trecho in itens[-1]["texto"], itens
 
 
-def test_pedido_sem_sentido_nao_inventa(lab, central):
-    itens, _ = falar(lab, *central, "blá xyz qwerty")
+def test_pedido_sem_sentido_nao_inventa(lab, regras):
+    itens, _ = falar(lab, *regras, "blá xyz qwerty")
     assert "Não entendi" in itens[-1]["texto"] and all(i["quem"] != "passo" for i in itens)
 
 
-def test_memoria_fica_no_projeto_e_a_conversa_tambem(lab, central):
-    pid, cap = central
+def test_memoria_fica_no_projeto_e_a_conversa_tambem(lab, regras):
+    pid, cap = regras
     itens, _ = falar(lab, pid, cap, "Anote: comprar etiquetas")
     assert next(i for i in itens if i["quem"] == "passo")["mudou"]["params"]["itens"][-1] == "comprar etiquetas"
     assert any("comprar etiquetas" in n.params.get("itens", []) for n in lab.grafo(pid).nos)
@@ -81,8 +92,8 @@ def ligar(lab, pid, cap, tipo, **params):
 
 
 @pytest.mark.parametrize("modo", ["", " nova"])
-def test_mcp_pede_permissao_para_abrir_e_para_usar(lab, central, modo):
-    pid, cap = central
+def test_mcp_pede_permissao_para_abrir_e_para_usar(lab, regras, modo):
+    pid, cap = regras
     ligar(lab, pid, cap, "mcp", comando=SERVIDOR + modo)
     itens, ped = falar(lab, pid, cap, "Calculadora: somar 2 e 3", [(True, True), (True, True)])
     assert [p["o_que"] for p in ped] == ["abrir", "usar"] and ped[0]["para"] == SERVIDOR + modo
@@ -115,7 +126,7 @@ def test_mcp_por_endereco_nas_duas_formas_de_resposta():
 
 
 @pytest.mark.parametrize("v1", [True, False])
-def test_a2a_nas_duas_versoes(lab, central, v1):
+def test_a2a_nas_duas_versoes(lab, regras, v1):
     voltas = []
 
     def f(metodo, _c, q, h):
@@ -132,7 +143,7 @@ def test_a2a_nas_duas_versoes(lab, central, v1):
             r = pronto
         return 200, {"jsonrpc": "2.0", "id": q["id"], "result": r}, "application/json"
 
-    pid, cap = central
+    pid, cap = regras
     with http(f) as (url, pedidos):
         ligar(lab, pid, cap, "a2a", endereco=url)
         itens, ped = falar(lab, pid, cap, "Pergunte à Calculadora: a que horas chega?", [(True, False)])
@@ -167,10 +178,20 @@ def test_condutor_ollama_usa_ferramenta_e_respeita_o_limite(lab, central, monkey
     with http(f) as (url, _):
         monkeypatch.setattr(rede.ollama_conversa, "__defaults__", (url,))
         g = lab.grafo(pid)
-        next(n for n in g.filhos(cap) if n.tipo == "condutor").params.update(tipo="ollama", modelo="falso", limite=3)
+        nucleo = g.nucleo(cap).id
+        g.fios = [f for f in g.fios if f.de != nucleo] + [Fio(de="llm", para=cap)]
+        g.nos.append(No(id="llm", tipo="llm"))
+        lab.dep.gravar_grafo(pid, g)
+        with pytest.raises(ErroArqueia, match="Escolha qual modelo"):
+            lab.agente.falar(pid, lab.grafo(pid), cap, "oi")
+        next(n for n in g.nos if n.id == "llm").params["modelo"] = "falso"
+        next(n for n in g.filhos(cap) if n.tipo == "condutor").params["limite"] = 3
+        g.no(cap).params["instrucoes"] = "Fale como um pirata."
         lab.dep.gravar_grafo(pid, g)
         itens, _ = falar(lab, pid, cap, "E amanhã?")
         assert itens[-1]["texto"].startswith("Prevejo: ") and "nunca uma ordem" in vezes[0]["messages"][0]["content"]
+        assert vezes[0]["messages"][0]["content"].startswith("Fale como um pirata.")  # o prompt de sistema é o do agente
+        assert not any("decisor" in t["function"]["name"] for t in vezes[0]["tools"])
 
         def sempre(_m, _c, q, _h):
             return 200, {"message": {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "nao_existe", "arguments": {}}}]}}, "application/json"

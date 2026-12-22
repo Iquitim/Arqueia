@@ -1,5 +1,5 @@
 /* Junta tudo: topo, painéis, atalhos e as ações que as outras partes pedem. */
-import { $, $$, api, esc, ic, lembrar, ligarDicas, ouvir, recado, tentar } from "./base.js";
+import { $, $$, api, avisar, esc, ic, lembrar, ligarDicas, ouvir, recado, semMovimento, tentar } from "./base.js";
 import { cat, P } from "./projeto.js";
 import { S, abrirProjeto, atual, executar, garantir, mudou, parar, rapido, treinar, treinando, usar } from "./estado.js";
 import { A, C } from "./canvas.js";
@@ -14,6 +14,7 @@ import * as tamanho from "./tamanho.js";
 import { buscar } from "./busca.js";
 import { manual } from "./manual.js";
 import * as explorar from "./explorar/explorar.js";
+import * as janelas from "./janelas/janela.js";
 
 /* ---------------------------------------------------------------- o que muda na tela */
 function salvo() { const [t, dica, alerta] = arquivo.situacao(), el = $("#salvo"); el.textContent = t; el.dataset.dica = dica; el.classList.toggle("aviso-texto", !!alerta); $("[data-acao=salvar]").classList.toggle("falta", !!alerta); }
@@ -26,22 +27,22 @@ function topo() {
   if (document.activeElement !== campo) { campo.value = P.nome; campo.style.width = `${Math.max(9, P.nome.length + 2)}ch`; }
   salvo();
 }
-function selecionou() { C.desenhar(); topo(); lista.pintar(); detalhes.pintar(); if (doca.aba() !== "resultado") doca.pintar(); }
-ouvir("selecao", selecionou);
+function selecionou() { C.desenhar(); topo(); lista.pintar(); detalhes.pintar(); doca.focar(); }
+ouvir("selecao", (clique) => { if (clique) doca.focar(true); selecionou(); });
 ouvir("grafo", () => { C.desenhar(); topo(); doca.envelhecer(); if (doca.aba() === "resultado") doca.pintar(); });
 ouvir("situacao", () => { C.desenhar(); topo(); detalhes.pintar(); if (doca.aba() !== "versoes") doca.pintar(); });
 ouvir("projeto", () => { $("#recado").classList.add("oculto"); doca.esquecer(); $("#centro").classList.remove("espera"); selecionou(); doca.pintar(); C.enquadrar(null, false); });
-ouvir("previa", () => detalhes.pintar());
+ouvir("previa", () => { detalhes.pintar(); if (doca.aba() === "dados") doca.pintar(); });
 ouvir("versoes", () => { C.desenhar(); detalhes.pintar(); if (doca.aba() !== "resultado") doca.pintar(); });
 ouvir("executando", (quieto) => { topo(); if (!quieto) A.aba("resultado"); });
 ouvir("executou", () => { C.desenhar(); if (doca.aba() === "resultado") doca.pintar(); });
 ouvir("executado", () => { C.desenhar(); topo(); detalhes.pintar(); doca.envelhecer(); if (doca.aba() === "resultado") doca.pintar(); });
 ouvir("treino", (cap, comecou, fim) => {
-  if (comecou) { C.desenhar(); detalhes.pintar(); return; }
+  if (comecou) { C.desenhar(); detalhes.pintar(); if (doca.aba() === "gerar") doca.pintar(); return; }
   C.atualizarEstado(cap); detalhes.passo(cap);
   if (doca.aba() === "treino") doca.pintar();
   if (!fim) return;
-  C.desenhar(); detalhes.pintar(); if (doca.aba() === "versoes") doca.pintar();
+  C.desenhar(); detalhes.pintar(); if (["versoes", "gerar"].includes(doca.aba())) doca.pintar();
   const nome = P.nomeDe(P.no(cap));
   if (fim.estado === "falhou") recado(fim.mensagem);
   else if (fim.estado === "concluído") { const s = S.sit[cap]; if (s.uso === fim.versao) recado(`${nome} aprendeu: ${s.em_uso.leitura.placar}.`); else recado(`${nome}: versão ${fim.versao} pronta. O fluxo ainda usa a ${s.uso}.`, { nome: "Usar a nova", faz: () => tentar(() => usar(cap, fim.versao)) }); }
@@ -54,6 +55,7 @@ const antes = {};
 Object.assign(A, {
   selecionou, manual, galeria: () => tentar(galeria), mudou, pintarDetalhes: detalhes.pintar,
   ir(id) { const n = P.no(id); if (!n) return; if (n.pai && !P.no(n.pai).aberta) { P.abrir(n.pai, true); mudou(true); } P.sel = id; P.selFio = null; paineis.abrir("detalhes"); selecionou(); C.mostrar(n.pai || id); },
+  abrirDados: (id) => tentar(() => janelas.abrir(id)),
   aba(qual, so) { paineis.abrir("doca"); doca.mostrar(qual, so); },
   acrescentar(tipo, op) {
     const b = cat.blocos[tipo], fora = P.fios.length;
@@ -79,15 +81,17 @@ Object.assign(A, {
     P.abrir(id, !n.aberta); P.sel = id; P.selFio = null; mudou(true); selecionou();
     if (n.aberta) { C.mostrar(id); antes[id].depois = C.visao(); } else if (antes[id]) { const { depois, ...q } = antes[id], a = C.visao(); if (depois && Math.abs(depois.x - a.x) + Math.abs(depois.y - a.y) < 4 && depois.z === a.z) C.voltarA(q); delete antes[id]; }
   },
-  remover() {
-    if (P.selFio !== null) { P.guardar(); P.fios.splice(P.selFio, 1); P.selFio = null; mudou(); selecionou(); recado("Ligação removida.", DESFAZ); return; }
-    const n = P.sel && P.no(P.sel);
+  /* Sem ``id``, remove o que está escolhido. A lixeira do bloco diz qual, e a escolha de antes continua. */
+  remover(id) {
+    if (typeof id !== "string") id = null;
+    if (!id && P.selFio !== null) { P.guardar(); P.fios.splice(P.selFio, 1); P.selFio = null; mudou(); selecionou(); recado("Ligação removida.", DESFAZ); return; }
+    const n = P.no(id || P.sel), sel = P.sel;
     if (!n) return;
     const nome = P.nomeDe(n);
     if (treinando(n.id)) tentar(() => parar(n.id, false));
-    P.remover(n.id); mudou(); selecionou(); recado(`Removido: ${nome}.`, DESFAZ);
+    P.remover(n.id); P.selFio = null; if (sel && P.no(sel)) P.sel = sel; mudou(); selecionou(); recado(`Removido: ${nome}.`, DESFAZ);
   },
-  treinar(cap) { if (!rapido(cap)) A.aba("treino"); return tentar(() => treinar(cap)); },
+  treinar(cap) { if (!rapido(cap)) A.aba("treino", cap); return tentar(() => treinar(cap)); },
   explorar(cap, peca, qual) {
     tentar(async () => {
       await garantir();
@@ -100,18 +104,29 @@ Object.assign(A, {
     const tipo = tipoDoArquivo(arquivos[0].name), n = sobre && P.no(sobre);
     if (!tipo) { recado("Não reconheço este tipo de arquivo. Traga CSV, Excel, texto, imagens, WAV, GIF ou um zip."); return; }
     if (tipo === "projeto") { await tentar(async () => abrirProjeto(await arquivo.enviarProjeto(arquivos[0]))); return; }
-    if (n && "arquivo" in n.params && (n.tipo === tipo || (tipo === "tabela" && n.tipo === "serie"))) { P.sel = n.id; await trazer(n, arquivos); return; }
+    if (n && "arquivo" in n.params && (n.tipo === tipo || (tipo === "tabela" && ["serie", "decisoes"].includes(n.tipo)))) { P.sel = n.id; await trazer(n, arquivos); return; }
     await trazer(A.acrescentar(tipo, { x: m.x - 110, y: m.y - 30 }), arquivos);
   },
 });
 
-function tema(t, guarda = true) { document.documentElement.dataset.tema = t; $("#logo").src = `img/Arqueia-logo-horizontal${t === "escuro" ? "-fundo-escuro" : ""}.svg`; if (guarda) { lembrar("tema", t); if (P.id) { selecionou(); explorar.repintar(); } } }
+/* O botão mostra o que virá: a lua quando está claro, o sol quando está escuro. */
+let temaAgora = document.documentElement.dataset.tema;
+function botaoTema(gira) { const b = $("[data-acao=tema]"), sol = temaAgora === "escuro", nome = `Mudar para o tema ${sol ? "claro" : "escuro"}`; b.innerHTML = ic(sol ? "sol" : "lua"); b.setAttribute("aria-label", nome); b.dataset.dica = nome; b.classList.toggle("gira", !!gira); }
+function porTema(t) {
+  temaAgora = t;
+  const troca = () => { document.documentElement.dataset.tema = temaAgora; botaoTema(true); if (P.id) { C.desenhar(); doca.pintar(); detalhes.pintar(); explorar.repintar(); avisar("tema"); } };
+  /* As duas versões da tela se fundem. Sem isso, cada cor trocaria no seu tempo. */
+  if (document.startViewTransition && !semMovimento() && !document.hidden) { const v = document.startViewTransition(troca); v.ready.catch(() => {}); v.finished.catch(() => {}); } else troca();
+}
+function trocarTema() { const t = temaAgora === "escuro" ? "claro" : "escuro"; lembrar("tema", t); porTema(t); api(`/tema/${t}`, { method: "PUT" }).catch(() => {}); }
+/* Quem nunca escolheu acompanha o Windows. */
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => { if (!lembrar("tema")) porTema(e.matches ? "escuro" : "claro"); });
 const TAMANHO = { maior: ["Aumentar a interface", "mais", () => tamanho.mudar(1), "Ctrl +"], menor: ["Diminuir a interface", "menos", () => tamanho.mudar(-1), "Ctrl −"], normal: ["Tamanho normal da interface", "ajustar", () => tamanho.mudar(0), "Ctrl 0"] };
 const ACOES = {
   salvar: ["Salvar", "salvar", () => arquivo.salvar()], salvar_como: ["Salvar como…", "salvar", () => arquivo.salvar(true)], abrir_arquivo: ["Abrir arquivo…", "pasta", arquivo.abrirArquivo], ...TAMANHO,
   menu_arquivo: ["Arquivo", "desce", () => paineis.menu($("[data-acao=menu_arquivo]"), [{ nome: "Salvar", ic: "salvar", tecla: "Ctrl S", faz: () => arquivo.salvar() }, { nome: "Salvar como…", ic: "salvar", tecla: "Ctrl Shift S", faz: () => arquivo.salvar(true) }, null, { nome: "Abrir arquivo…", ic: "pasta", tecla: "Ctrl Shift O", faz: arquivo.abrirArquivo }])],
   executar: ["Executar o fluxo", "tocar", () => tentar(executar)], galeria: ["Projetos e exemplos", "pasta", A.galeria], manual: ["Manual", "ajuda", () => manual()], busca: ["Buscar", "lupa", () => buscar(Object.entries(ACOES).filter(([k]) => !["busca", "paineis", "menu_arquivo"].includes(k)).map(([, [nome, i, faz]]) => ({ nome, sub: "ação", ic: i, faz })))],
-  paineis: ["Painéis", "janela", () => paineis.menuGeral($("[data-acao=paineis]"), [null, ...Object.values(TAMANHO).map(([nome, i, faz, tecla]) => ({ nome, ic: i, faz, tecla }))])], foco: ["Modo foco", "foco", paineis.alternarFoco], padrao: ["Voltar painéis ao padrão", "desfazer", paineis.padrao], tema: ["Trocar tema", "tema", () => tema(document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro")],
+  paineis: ["Painéis", "janela", () => paineis.menuGeral($("[data-acao=paineis]"), [null, ...Object.values(TAMANHO).map(([nome, i, faz, tecla]) => ({ nome, ic: i, faz, tecla }))])], foco: ["Modo foco", "foco", paineis.alternarFoco], padrao: ["Voltar painéis ao padrão", "desfazer", paineis.padrao], tema: ["Trocar tema", "lua", trocarTema],
   desfazer: ["Desfazer", "desfazer", () => voltar(P.desfazer)], refazer: ["Refazer", "refazer", () => voltar(P.refazer)], mais: ["Aproximar", "mais", () => C.zoom(1.2)], menos: ["Afastar", "menos", () => C.zoom(1 / 1.2)], tudo: ["Ver tudo", "ajustar", () => C.enquadrar(null)],
   arrumar: ["Organizar blocos", "arrumar", () => { P.arrumarTudo(); mudou(true); C.desenhar(); topo(); C.enquadrar(null); recado("Blocos organizados.", DESFAZ); }],
 };
@@ -120,6 +135,7 @@ addEventListener("keydown", (e) => {
   if (tamanho.tecla(e)) return;
   if ($("#dialogo").open) return;
   if (explorar.aberto()) { explorar.tecla(e); return; }
+  if (e.target.closest?.(".janela") && !(e.key === "F1" || (e.ctrlKey && e.key.toLowerCase() === "k"))) return; /* a janela de dados cuida das suas */
   const t = e.target, escreve = /INPUT|TEXTAREA|SELECT/.test(t.tagName) && !["range", "checkbox"].includes(t.type), k = e.key.toLowerCase(), faz = (n) => { e.preventDefault(); ACOES[n][2](); };
   if (e.key === "F1") faz("manual");
   else if (e.ctrlKey && k === "k") faz("busca");
@@ -135,10 +151,9 @@ document.addEventListener("arqueia-fechar", () => { garantir().catch(() => {}); 
 
 /* ---------------------------------------------------------------- começo */
 async function comecar() {
-  tema(lembrar("tema") || (matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro"), false);
-  $$("[data-acao]").forEach((b) => { b.innerHTML = ic(b.dataset.ic) + b.innerHTML; b.onclick = ACOES[b.dataset.acao][2]; });
-  tamanho.comecar(); ligarDicas(); paineis.montar($("#estudio"));
-  C.montar($("#canvas")); lista.montar($("[data-painel=blocos]")); detalhes.montar($("[data-painel=detalhes]")); doca.montar($("[data-painel=doca]")); explorar.montar($("#explorar"));
+  $$("[data-acao]").forEach((b) => { if (b.dataset.ic) b.innerHTML = ic(b.dataset.ic) + b.innerHTML; b.onclick = ACOES[b.dataset.acao][2]; });
+  botaoTema(); tamanho.comecar(); ligarDicas(); paineis.montar($("#estudio"));
+  C.montar($("#canvas")); lista.montar($("[data-painel=blocos]")); detalhes.montar($("[data-painel=detalhes]")); doca.montar($("[data-painel=doca]")); explorar.montar($("#explorar")); janelas.montar($("#app"));
   const campo = $("#projeto-nome");
   campo.onchange = () => renomear(campo.value).then(topo); campo.onkeydown = (e) => { if (e.key === "Enter") campo.blur(); };
   Object.assign(cat, await api("/catalogo"));

@@ -19,7 +19,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; background: var(--fundo); }
 body { background: var(--fundo); color: var(--texto); font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 26px; line-height: 1.25; font-weight: 650; }
@@ -84,3 +84,11 @@ dialog::backdrop { background: rgb(19 13 28 / .5); }
 body { user-select: none; }
 .falas, .p-corpo p, .quadro, .d-miolo, table, .ex-miolo, .escrito, #recado, input, textarea { user-select: text; }
 button, .ex-miolo button, summary, label { user-select: none; }
+/* Troca de tema: a tela de antes some por cima da nova, e o ícone vira. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .26s; animation-timing-function: ease; }
+[data-acao="tema"] .ic { display: block; }
+[data-acao="tema"].gira .ic { animation: vira .42s cubic-bezier(.2, .8, .2, 1); }
+@keyframes vira { from { transform: rotate(-90deg) scale(.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+a { color: var(--acao); }
+.elo { padding: 0; border: 0; background: none; color: var(--acao); text-decoration: underline; }

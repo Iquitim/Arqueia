@@ -7,8 +7,10 @@ from typing import Any
 import numpy as np
 
 from arqueia.erros import ErroArqueia
+from arqueia.familias.texto.amostragem import Amostragem, sortear
 from arqueia.familias.texto.camadas import Atencao, Densa, F, Norma, Vizinhanca
 
+PADRAO = Amostragem()
 COM_CORPO = ("atencao", "densa", "vizinhanca")
 
 
@@ -51,6 +53,17 @@ def contar(pecas: list[dict[str, Any]], vocab: int, contexto: int) -> dict[str, 
     return out
 
 
+def herdar(base: dict[str, Any], pesos: dict[str, np.ndarray], pecas: list[dict[str, Any]], vocab: int, contexto: int) -> dict[str, np.ndarray]:
+    """Fine-tuning: os pesos de um modelo pronto, postos nas peças deste desenho. As peças se correspondem pela ordem."""
+    de = _formas(base["pecas"], base["vocab"], base["contexto"])
+    if [p["tipo"] for p in base["pecas"]] == [p["tipo"] for p in pecas]:
+        nomes = {a["id"]: b["id"] for a, b in zip(base["pecas"], pecas, strict=True)}
+        novo = {f"{nomes[k.split('.', 1)[0]]}.{k.split('.', 1)[1]}": pesos[k] for k in de}
+        if {k: v.shape for k, v in novo.items()} == _formas(pecas, vocab, contexto):
+            return novo
+    raise ErroArqueia("Fine-tuning continua os mesmos pesos, então as peças precisam ser iguais às do modelo de partida. Use o desenho dele ou treine do zero.")
+
+
 class ModeloTexto:
     """``pecas``: lista ordenada de {id, tipo, params, de}. ``de`` diz quem alimenta cada peça."""
 
@@ -89,6 +102,15 @@ class ModeloTexto:
                 w[k] = r.normal(0, escala, forma).astype(F)
         return w
 
+    def tabela_inicial(self, semente: int) -> np.ndarray:
+        """Os embeddings como nasceram, antes do primeiro passo. O sorteio depende só da semente, então dá para refazê-lo."""
+        k, so = f"{self.emb['id']}.tabela", {}
+        for q, forma in _formas(self.pecas, self.vocab, self.contexto).items():
+            so[q] = forma
+            if q == k:
+                break
+        return self._sortear(so, semente)[k]
+
     def _montar(self, p: dict[str, Any]) -> None:
         i, t, a = p["id"], p["tipo"], p["params"]
         if t == "atencao":
@@ -116,7 +138,7 @@ class ModeloTexto:
 
     # ------------------------------------------------------------ ida
     def ida(self, ids: np.ndarray, fora: frozenset[str] = frozenset(), ver: dict[str, dict[str, Any]] | None = None) -> np.ndarray:
-        """``ids`` (lote, tempo) → notas de cada pedaço do dicionário. ``fora``: peças desligadas na inspeção."""
+        """``ids`` (lote, tempo) → notas de cada token do vocabulário. ``fora``: peças desligadas na inspeção."""
         self.ids, self.fora = ids, fora
         s: dict[str, np.ndarray] = {}
         for p in self.pecas:
@@ -141,7 +163,7 @@ class ModeloTexto:
             s[i] = x
             if v is not None:
                 v["sai"] = x
-        raise ErroArqueia("Falta a peça Próximo pedaço.")
+        raise ErroArqueia("Falta a peça Próximo token.")
 
     def _ramo(self, p: dict[str, Any], x: np.ndarray, ver: dict[str, Any] | None) -> np.ndarray:
         i, a = p["id"], p["params"]
@@ -159,7 +181,7 @@ class ModeloTexto:
         return n.ida(y, ver) if n and a["norma"] == "depois" else y
 
     def tabela_saida(self) -> np.ndarray:
-        """(d, vocabulário): quanto cada número final aponta para cada pedaço."""
+        """(d, vocabulário): quanto cada número final aponta para cada token."""
         return self.w[f"{self.emb['id']}.tabela"].T if self.fim["params"]["divide"] else self.w[f"{self.fim['id']}.saida"]
 
     def projetar(self, x: np.ndarray) -> np.ndarray:
@@ -235,18 +257,14 @@ class ModeloTexto:
         return dx + dy if a["atalho"] else dx
 
     # ------------------------------------------------------------ escrita
-    def escrever(self, ids: list[int], quantos: int, ousadia: float = 0.8, semente: int | None = None, parar: int | None = None, proibidos: tuple[int, ...] = (0,)) -> list[int]:
-        """Continua a sequência, um pedaço por vez. Ousadia zero escolhe sempre o mais provável."""
+    def escrever(self, ids: list[int], quantos: int, a: Amostragem = PADRAO, semente: int | None = None, parar: int | None = None, proibidos: tuple[int, ...] = (0,)) -> list[int]:
+        """Continua a sequência, um token por vez."""
         r = np.random.default_rng(semente)
         out = list(ids)
         for _ in range(quantos):
             z = self.ida(np.array([out[-self.contexto :]], np.int64))[0, -1].astype(np.float64)
             z[list(proibidos)] = -np.inf
-            if ousadia <= 0.01:
-                n = int(z.argmax())
-            else:
-                p = np.exp((z - z.max()) / ousadia)
-                n = int(r.choice(len(p), p=p / p.sum()))
+            n = sortear(z, a, r)
             if n == parar:
                 break
             out.append(n)

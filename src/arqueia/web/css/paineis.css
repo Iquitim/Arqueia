@@ -9,8 +9,20 @@
 .pn-topo { display: flex; align-items: center; gap: 2px; flex: none; height: 37px; padding: 0 5px 0 4px; border-bottom: 1px solid var(--borda); }
 .pega-painel { display: flex; align-items: center; gap: 3px; height: 100%; padding-right: 8px; cursor: grab; touch-action: none; user-select: none; font-size: 13px; }
 .pega-painel svg { width: 15px; color: var(--borda-forte); }
-.pn-extra { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.pn-extra .abas { border: 0; }
+.doca-foco { display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 74px; max-width: 260px; padding: 0 6px 0 9px; border-left: 1px solid var(--borda); font-size: 13px; }
+.doca-foco b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doca-foco .chapa { width: 22px; height: 22px; border-radius: 6px; flex: none; }
+.doca-foco .chapa svg { width: 13px; height: 13px; }
+.doca-foco .mini-b { white-space: nowrap; }
+.db, .gerar { display: grid; gap: 12px; align-content: start; padding: 12px 16px; }
+.db .ex-prova { max-width: 900px; padding: 0; }
+.db-texto { white-space: pre-wrap; }
+.gerar input[type="text"] { flex: 1; min-width: 160px; }
+.gerar .amostra { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 24px; }
+.gerados { display: grid; gap: 8px; }
+.gerar .ex-criados { padding: 0; }
+.pn-extra { display: flex; align-items: center; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pn-extra .abas { flex: none; border: 0; }
 .pn-extra .abas button { padding: 8px 10px; font-size: 13px; white-space: nowrap; }
 .mini-i { width: 27px; height: 27px; border-radius: 7px; flex: none; }
 .mini-i svg { width: 15px; height: 15px; }
@@ -120,6 +132,41 @@ kbd { padding: 1px 6px; border: 1px solid var(--borda); border-radius: 5px; back
 .onda > svg:first-child { display: block; width: 100%; height: 40px; }
 .onda rect { fill: var(--serie-1); }
 .onda .ic { position: absolute; right: 6px; bottom: 6px; width: 15px; }
+
+/* SLM em três passos e núcleo do agente */
+.passo-slm, .nucleo-agente { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--borda); }
+.passo-slm > *, .nucleo-agente > * { min-width: 0; }
+.passo-slm h3, .nucleo-agente h3 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 15px; }
+.passo-slm h3 span { display: grid; place-items: center; flex: none; width: 23px; height: 23px; border-radius: 50%; background: var(--acao); color: var(--sobre-acao); font-size: 12.5px; }
+.passo-slm h3 .feito { background: var(--bom-leve); color: var(--bom); }
+.passo-slm .p-secao { padding-top: 0; border: 0; }
+.cria { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cria button { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 62px; padding: 8px 3px; border: 1.5px solid var(--borda); border-radius: 11px; background: none; font-size: 12.5px; line-height: 1.2; }
+.cria button:last-child { grid-column: 1 / -1; grid-auto-flow: column; min-height: 40px; justify-content: center; }
+.cria button:hover { border-color: var(--borda-forte); background: var(--painel-2); }
+.cria [aria-pressed="true"] { border-color: var(--acao); background: var(--acao-leve); font-weight: 600; }
+.cria svg { width: 20px; height: 20px; }
+.dado-slm { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--painel-2); }
+.dado-slm > .botao { justify-content: start; min-width: 0; padding: 0; text-align: left; }
+.dado-slm > .botao b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dado-slm > small { grid-row: 2; }
+.dado-slm > .linha { grid-area: 1 / 2 / 3 / 3; }
+.segmento button:disabled { opacity: .55; cursor: default; }
+.receita dl { display: grid; gap: 9px; margin: 10px 0; }
+.receita dt { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 13.5px; }
+.receita dt em { color: var(--texto-2); font-style: normal; font-weight: 400; text-align: right; }
+.receita dd { margin: 1px 0 0; color: var(--texto-2); font-size: 13px; line-height: 1.4; }
+.nucleo-quem { display: flex; align-items: center; gap: 10px; }
+.nucleo-quem .chapa { flex: none; }
+.nucleo-quem div { display: grid; justify-items: start; min-width: 0; }
+.nucleo-quem .botao { padding: 0; }
+.nota-prompt { margin-top: -6px; }
+.decisao .barras { max-width: 520px; padding: 6px 4px 4px; }
+.decisao .barra em, .gerados .barra em { min-width: 40px; }
+.passo-agente.duvida summary { color: var(--aviso); }
+.corrige summary { color: var(--texto-2); font-size: 12.5px; }
+.corrige .linha { margin-top: 6px; }
+.fala .linha { flex-wrap: wrap; }
 
 /* Resultados */
 .quadro { height: auto; align-items: stretch; gap: 24px; }

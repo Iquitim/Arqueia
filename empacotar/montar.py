@@ -1,4 +1,4 @@
-"""Monta a Arqueia para distribuir: zip portátil, instalador e somas SHA-256 em dist/. O que é só do caminho fica em build/.
+"""Monta a Arqueia para distribuir: zip portátil, instalador, somas SHA-256 e o portátil já aberto, para testar, em dist/. O que é só do caminho fica em build/.
 
 uv run --group build python empacotar/montar.py
 """
@@ -116,14 +116,38 @@ def instalador() -> Path | None:
     return DIST / f"Arqueia-{__version__}-instalador.exe"
 
 
+def aberta(z: Path, destino: Path) -> bool:
+    """Deixa o portátil já aberto, para testar. Troca só o que vem no zip: a pasta dados, com os projetos, fica."""
+    app = destino / "Arqueia"
+    try:
+        if (exe := app / "Arqueia.exe").exists():
+            exe.open("r+b").close()  # Falha se o programa estiver aberto, antes de apagar qualquer coisa.
+    except PermissionError:
+        print(f"AVISO: a Arqueia de {app} está aberta e ficou na versão anterior. Feche-a e monte de novo.")
+        return False
+    with zipfile.ZipFile(z) as f:
+        for nome in {n.split("/")[1] for n in f.namelist()} - {"dados"}:
+            velho = app / nome
+            if velho.is_dir():
+                shutil.rmtree(velho)
+            else:
+                velho.unlink(missing_ok=True)
+        f.extractall(destino)
+    return True
+
+
 def main() -> None:
     DIST.mkdir(exist_ok=True)
     imagens.gerar()
     versao_do_exe()
     app = programa()
     conferir(app)
-    feitos = [f for f in (portatil(app), instalador()) if f]
+    zipado = portatil(app)
+    feitos = [f for f in (zipado, instalador()) if f]
     (DIST / "SHA256.txt").write_text("".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in feitos), encoding="utf-8", newline="\n")
+    fase("Portátil aberto")
+    if aberta(zipado, DIST):
+        print(DIST / "Arqueia")
     fase("Pronto")
     for f in feitos:
         print(f"{f.name}: {f.stat().st_size / 1e6:.0f} MB")

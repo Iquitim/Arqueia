@@ -84,6 +84,12 @@ def test_transformer_por_dentro_pela_api(c):
         r = c.post(m, json={"o": "conta", "peca": f["id"], "texto": "Era uma vez o gato", "pos": 2})
         assert r.status_code == 200, r.text
     assert c.post(m, json={"o": "escrever", "texto": "Era uma vez", "semente": 1}).json()["texto"]
+    corte = c.post(m, json={"o": "olhar", "texto": "Era uma vez", "temperatura": 1, "top_k": 2}).json()
+    assert corte["ficaram"] == [2, 2, 2]
+    for ruim in ({"temperatura": -1}, {"top_k": -1}, {"top_p": 0}, {"top_p": 1.1}):
+        assert c.post(m, json={"o": "escrever", "texto": "Era", **ruim}).status_code == 422
+    e = c.post(m, json={"o": "espaco"}).json()
+    assert len(e["inicio"]) == len(e["pontos"]) and e["tamanho"][1] > 2 * e["tamanho"][0]
     assert c.get(f"/api/projetos/{pid}/modelos/{cap}/custo").json()["parametros"] > 10_000
 
 
@@ -104,3 +110,20 @@ def test_erros_chegam_com_mensagem_em_portugues(c):
     r = c.post(f"/api/projetos/{pid}/dados?tipo=tabela", files={"arquivos": ("foto.png", b"123")})
     assert r.status_code == 422 and "CSV" in r.json()["mensagem"]
     assert c.put(f"/api/projetos/{pid}/grafo", json={"nos": [{"id": "../x", "tipo": "tabela"}]}).status_code == 422
+
+
+def test_janela_de_dados_e_tema(app, c):
+    from arqueia.config import tema_guardado
+
+    pid = c.post("/api/projetos", json={"nome": "x"}).json()["id"]
+    r = c.post(f"/api/projetos/{pid}/dados?tipo=tabela", files=[("arquivos", ("a.csv", b"nome;qtd\nAna;1\nBia;2\n", "text/csv"))]).json()
+    base = f"/api/projetos/{pid}/dados/{r['arquivo']}"
+    assert c.get(f"{base}/linhas?ordem=qtd&desce=true").json()["linhas"] == [["Bia", 2], ["Ana", 1]]
+    r2 = c.post(f"{base}/conferir", json={"valores": [["1.234,5", "numero"], ["abc", "numero"], ["25/12/2026", "data"]]}).json()
+    assert r2[0] == [1234.5, None] and "não é um número" in r2[1][1] and r2[2][0] == "2026-12-25"
+    ruim = c.post(f"{base}/salvar?tipo=tabela&so_conferir=true", json={"colunas": [{"de": "nome", "nome": "nome", "tipo": "numero"}]})
+    assert ruim.status_code == 422 and "2 valores de nome" in ruim.json()["mensagem"]
+    n = c.post(f"{base}/salvar?tipo=tabela", json={"celulas": [[0, 1, "5"]]}).json()
+    assert n["arquivo"] != r["arquivo"] and n["previa"]["linhas"][0] == ["Ana", 5]
+    assert c.put("/api/tema/escuro").json() == {"ok": True} and tema_guardado(app.state.lab.pastas) == "escuro"
+    assert c.put("/api/tema/rosa").status_code == 422

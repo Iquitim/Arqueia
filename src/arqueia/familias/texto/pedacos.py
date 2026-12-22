@@ -1,4 +1,4 @@
-"""Corta texto em pedaços numerados: por letra, por palavra ou por parte (BPE)."""
+"""Corta texto em tokens numerados: por letra, por palavra ou por parte (BPE)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ _COLA_DEPOIS = set("([{“«\n")
 
 
 class Dicionario:
-    """Lista de pedaços conhecidos. O número de cada pedaço é a posição dele na lista."""
+    """Lista de tokens conhecidos. O número de cada token é a posição dele na lista."""
 
     def __init__(self, modo: str, lista: list[str], juncoes: list[tuple[str, str]] | None = None) -> None:
         self.modo = modo
@@ -86,7 +86,7 @@ class Dicionario:
 
 
 def _aprender_juncoes(conta: Counter[str], maximo: int) -> tuple[list[str], list[tuple[str, str]]]:
-    """BPE: junta, repetidas vezes, os dois pedaços vizinhos que mais aparecem juntos."""
+    """BPE: junta, repetidas vezes, os dois tokens vizinhos que mais aparecem juntos."""
     conta.pop(QUEBRA, None)
     letras = Counter()
     for w, n in conta.items():

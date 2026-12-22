@@ -56,6 +56,25 @@ def movimento(n: int = 210) -> Tabela:
     return _tab(dia=("data", dias), pedidos=("numero", np.round(y)))
 
 
+def loja(n: int = 2200) -> Tabela:
+    """Seis anos de uma loja. A procura de ontem puxa as vendas de hoje, os anúncios só passam a importar no meio, e o dólar não importa nunca."""
+    r = np.random.default_rng(2)
+
+    def onda(memoria: float) -> np.ndarray:
+        v = np.zeros(n)
+        for i in range(1, n):
+            v[i] = memoria * v[i - 1] + r.normal(0, np.sqrt(1 - memoria**2))
+        return v
+
+    procura, anuncios, dolar = onda(0.5), onda(0.3), onda(0.99)
+    i = np.arange(n)
+    ontem = np.maximum(0, i - 1)
+    semana = np.array([-9, -5, -2, 1, 9, 14, -8])[(i + 1) % 7]
+    y = 120 + semana + 6 * procura[ontem] + 6 * anuncios[ontem] * (i >= n // 2) + r.normal(0, 4, n)
+    dias = [(date(2020, 6, 1) + timedelta(int(q))).isoformat() for q in i]
+    return _tab(dia=("data", dias), procura=("numero", np.round(400 + 60 * procura)), anúncios=("numero", np.round(200 + 40 * anuncios)), dólar=("numero", np.round(5.2 + 0.35 * dolar, 2)), vendas=("numero", np.round(y)))
+
+
 def avisos(n: int = 4000) -> str:
     """Pares de pedido e mensagem. O nome, a região e o horário da mensagem têm de ser copiados do começo."""
     r = np.random.default_rng(17)

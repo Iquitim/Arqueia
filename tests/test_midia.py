@@ -7,6 +7,7 @@ from PIL import Image
 
 from arqueia.erros import ErroArqueia
 from arqueia.familias.midia import pedacos as md
+from arqueia.servico import leitura
 
 
 def png(cor):
@@ -66,3 +67,17 @@ def test_recusa_pouco_e_estragado():
         md.importar([("a.png", png("red"))])
     with pytest.raises(ErroArqueia, match="lida"):
         md.importar([(f"{i}.png", b"nada") for i in range(30)])
+
+
+@pytest.mark.parametrize("tipo", ["imagem", "som"])
+def test_amostras_do_treino_chegam_prontas_para_a_tela(tipo):
+    desc = {"tipo": tipo, "lado": 2, "tamanho": 4, "livro": [[0, 0, 0], [255, 255, 255]] if tipo == "imagem" else np.zeros((2, 129)).tolist()}
+    [[passo, s]] = md.mostrar_escritos(desc, [[5, [0, 1, 1, 0]]])
+    assert passo == 5 and ("quadros" in s if tipo == "imagem" else s["wav"].startswith("data:audio/wav"))
+    assert md.mostrar_escritos(None, [[5, "oi"]]) == [[5, "oi"]]
+
+
+@pytest.mark.parametrize(("acerto", "titulo"), [(93, "Supera o básico por pouco"), (97, "Supera bem o básico")])
+def test_um_ponto_a_mais_nao_e_superar_bem(acerto, titulo):
+    med = {"acerto": acerto, "basico": 92, "erro": 0.2, "erro_basico": 0.3, "final": acerto, "melhor_passo": 30, "passos": 30}
+    assert titulo in str(leitura.ler("texto", med, []))

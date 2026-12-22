@@ -55,6 +55,23 @@ Atualizado em 2026-12-21.
 | D-47 | Os painéis se ajustam à janela até a pessoa arrumá-los. O tamanho da interface é da janela inteira, com Ctrl + e Ctrl − |
 | D-48 | Maquetes em `docs/maquetes`, marca em `marca`, e tudo o que é gerado em `build` e `dist` |
 | D-49 | Código aberto em `github.com/Iquitim/Arqueia`, no mesmo formato do Desata: instalador, portátil, guia e somas SHA-256 em cada versão publicada |
+| D-50 | Toda montagem deixa também o portátil já aberto em `dist/Arqueia`, para testar. A pasta `dados` dele é mantida, e ele não vai para o GitHub |
+| D-51 | A LEBRE entra pelo pacote publicado, sem reescrever o cálculo. A tela diz o que ela promete, os seus limites e o que é extensão da Arqueia |
+| D-52 | Métodos comuns aparecem em lista, com o nome conhecido, e são testados na mesma prova, também nas séries |
+| D-53 | O espaço vetorial é uma projeção em três direções, e a tela diz quanto ela guarda. A semelhança usa sempre todos os números |
+| D-54 | Dados podem ser vistos por inteiro e editados. Salvar cria um dado novo: Ctrl+Z volta, e o arquivo da pessoa não é tocado |
+| D-55 | Lixeira no próprio bloco e tema por sol e lua, como no Desata |
+| D-56 | A interface usa o termo técnico correto, com a explicação simples ao lado, e não um apelido no lugar dele |
+| D-57 | O antes do treino é refeito pela semente do modelo, e não inventado. A animação liga o começo ao fim, e a tela diz que ela não é o caminho do treino |
+| D-58 | O painel Resultados segue o bloco escolhido. Uma ação que fala do projeto, como Executar, mostra o geral sem desfazer a escolha |
+| D-59 | O SLM gera, e o agente conversa. São abas diferentes porque um modelo pequeno treinado do zero continua textos, e não responde perguntas |
+| D-60 | Temperatura, depois top-k, depois top-p, na ordem mais comum. Os cortes começam desligados |
+| D-61 | O modelo de linguagem é o **núcleo** do agente e fica no canvas, ligado a ele. Sem núcleo, a tela diz que são só regras, sem IA. Os exemplos vêm com um SLM no núcleo |
+| D-62 | O SLM decide como no function calling, com um token por opção. Nomes e números do pedido são lidos por regras: um modelo de 40 mil parâmetros não os copia com segurança |
+| D-63 | Na dúvida, o agente pergunta. A correção vale seis vezes no treino e nunca entra na prova. A prova separa formas inteiras de pedir, para a nota não medir decoreba |
+| D-64 | O prompt de sistema é do agente. O LLM o segue, e a tela avisa que o SLM que decide não o lê, em vez de deixar a pessoa supor |
+| D-65 | O bloco se chama SLM e começa por “O que ele vai criar?”. O que ele cria vem dos dados ligados, então a pergunta escolhe o bloco de dados |
+| D-66 | A receita do treino mostra só o que o código faz, com os valores que vêm do motor. LoRA fica fora: em modelos deste tamanho, treinar todos os pesos já leva segundos |
 
 ## Hipóteses a validar
 

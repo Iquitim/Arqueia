@@ -9,6 +9,7 @@
 .fio-alvo { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
 .fio-alvo:hover + .fio { stroke-width: 3.5; }
 .fio.sel { stroke: var(--acao); stroke-width: 3.5; }
+.fio.nucleo { stroke: var(--cor); stroke-width: 4.5; }
 .fio.recebe { stroke: var(--acao); stroke-width: 6; }
 .fio.puxando { stroke: var(--acao); stroke-width: 2.5; stroke-dasharray: 6 5; }
 .fio.viva { stroke: var(--cor); stroke-width: 3; stroke-dasharray: 7 7; animation: corre .5s linear infinite; }
@@ -84,3 +85,15 @@
 .saida.velha { opacity: .55; }
 .saida.falta, .saida.falta svg { color: var(--erro); }
 .bloco.cap .saida { margin-top: 0; }
+
+/* Lixeira no canto do bloco. Longe, ela cresce para continuar fácil de acertar. */
+.lixeira { position: absolute; z-index: 4; top: -10px; right: -10px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--borda-forte); border-radius: 50%; background: var(--painel); color: var(--texto-2); opacity: 0; pointer-events: none; transform: scale(var(--inverso, 1)); transform-origin: 60% 40%; transition: opacity .12s; }
+.lixeira svg { width: 13px; height: 13px; }
+.lixeira::after { content: ""; position: absolute; inset: -5px; }
+.bloco:hover > .lixeira, .bloco.sel > .lixeira, .capsula.sel > .lixeira, .capsula:hover > .lixeira, .lixeira:focus-visible { opacity: 1; pointer-events: auto; }
+.lixeira:hover { border-color: var(--erro); background: var(--erro); color: var(--painel); }
+.peca .lixeira { top: -9px; right: -9px; width: 20px; height: 20px; }
+.peca .lixeira svg { width: 11px; height: 11px; }
+.bloco:hover { z-index: 3; }
+.arrastando .lixeira, .ligando .lixeira { opacity: 0 !important; }
+.longe .bloco:not(:hover, .sel, :focus-within) [data-dados] { display: none; }

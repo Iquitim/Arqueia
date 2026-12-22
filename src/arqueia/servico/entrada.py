@@ -14,6 +14,7 @@ from arqueia.armazenamento.projetos import Deposito
 from arqueia.dominio.tabela import Tabela, importar, ler_texto
 from arqueia.erros import ErroArqueia
 from arqueia.familias.midia import pedacos as md
+from arqueia.familias.texto import decidir as dc
 
 MAX_TEXTO = 100 * 1024 * 1024
 
@@ -28,12 +29,23 @@ def guardar_midia(dep: Deposito, pid: str, desc: dict[str, Any], seq: np.ndarray
     return dep.guardar_dado(pid, aq.empacotar({"desc": np.array(json.dumps(desc)), "seq": seq}), "npz")
 
 
+def decisoes(t: Tabela) -> Tabela:
+    """Aceita qualquer planilha com o pedido e o que usar: pelos títulos ou, na falta deles, pelas duas primeiras colunas."""
+    if len(t.nomes) < 2:
+        raise ErroArqueia("Traga uma planilha com duas colunas: o pedido e o que usar para atender.")
+    a, b = ("pedido", "usar") if {"pedido", "usar"} <= set(t.nomes) else t.nomes[:2]
+    origem = t.col["origem"].tolist() if "origem" in t.nomes else [""] * t.n
+    return Tabela.de_dicts([dict(zip(dc.COLUNAS, (str(p), str(u), str(o)), strict=True)) for p, u, o in zip(t.col[a].tolist(), t.col[b].tolist(), origem, strict=True)])
+
+
 def receber(dep: Deposito, pid: str, tipo: str, arquivos: list[tuple[str, bytes]], op: dict[str, int] | None = None) -> str:
     """``tipo``: o do bloco que vai usar os dados. Devolve o nome guardado."""
     if not arquivos:
         raise ErroArqueia("Nenhum arquivo chegou. Tente de novo.")
     if tipo in ("tabela", "serie"):
         return guardar_tabela(dep, pid, importar(*arquivos[0]))
+    if tipo == "decisoes":
+        return guardar_tabela(dep, pid, decisoes(importar(*arquivos[0])))
     if tipo == "midia":
         op = op or {}
         return guardar_midia(dep, pid, *md.importar(arquivos, max(8, min(20, op.get("lado", md.LADO))), max(4, min(32, op.get("cores", md.CORES)))))
@@ -54,7 +66,7 @@ def receber(dep: Deposito, pid: str, tipo: str, arquivos: list[tuple[str, bytes]
 
 def previa(dep: Deposito, pid: str, tipo: str, nome: str) -> dict[str, Any]:
     p = dep.dado(pid, nome)
-    if tipo in ("tabela", "serie"):
+    if tipo in ("tabela", "serie", "decisoes"):
         t = Tabela.ler(p)
         return {"tipo": "tabela", "resumo": t.resumo(), "nomes": t.nomes, "tipos": t.tipos, "linhas": [list(q.values()) for q in t.linhas(0, 50)]}
     if tipo == "midia":

@@ -14,13 +14,14 @@ import numpy as np
 
 from arqueia.armazenamento import arquivos as aq
 from arqueia.armazenamento.projetos import Deposito
-from arqueia.dominio.blocos import BLOCOS, METODOS_SERIE, METODOS_TABELA
+from arqueia.dominio.blocos import BLOCOS, METODOS_SERIE, METODOS_TABELA, TROCAM_CICLO
 from arqueia.dominio.grafo import Grafo, No
 from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia, NaoAchado
 from arqueia.execucao.trabalhos import Fila, Trabalho
 from arqueia.familias.serie import modelo as serie
 from arqueia.familias.tabela import modelo as tabela
+from arqueia.familias.texto import decidir as dc
 from arqueia.familias.texto import modelo as mt
 from arqueia.familias.texto.pedacos import Dicionario
 from arqueia.familias.texto.treino import dividir_texto
@@ -72,12 +73,12 @@ class Pronto:
 
     def __init__(self, ficha: dict[str, Any], pesos: dict[str, np.ndarray]) -> None:
         self.ficha, self.fam, self.modelo = ficha, ficha["familia"], ficha["modelo"]
-        self.erros = pesos.pop("erros")
+        self.erros, self.antes = pesos.pop("erros"), pesos.pop("antes", None)
         if self.fam == "texto":
             m = self.modelo
             self.rede = mt.ModeloTexto(m["pecas"], m["vocab"], m["contexto"], pesos={k[2:]: v for k, v in pesos.items()})
             self.dic = Dicionario.ler(m["dicionario"]) if m["dicionario"] else None
-            self.midia = m["midia"]
+            self.midia, self.decisoes = m["midia"], m.get("decisoes")
             self.trava = threading.Lock()  # a ida guarda contas dentro da rede: um pedido por vez
         else:
             self.estados = desachatar(pesos)
@@ -85,6 +86,10 @@ class Pronto:
     @property
     def nome(self) -> str:
         return self.ficha["nome"]
+
+    @property
+    def semente(self) -> int:
+        return int(self.ficha["params"].get("semente", 1))
 
 
 class Modelos:
@@ -119,8 +124,8 @@ class Modelos:
         """O retrato do desenho no momento do treino, para poder voltar a ele."""
         c = g.no(cap)
         dentro = {n.id for n in g.filhos(cap)}
-        chave = [fonte.params, c.params.get("alvo"), c.params.get("tarefa")]
-        if g.familia(cap) == "texto":  # pedaços diferentes mudam a prova
+        chave = [fonte.ajustes, c.params.get("alvo"), c.params.get("tarefa")]
+        if g.familia(cap) == "texto":  # tokens diferentes mudam a prova
             chave.append(next((p.params for p in g.filhos(cap) if p.tipo == "tokenizador"), None))
         return {
             "familia": g.familia(cap), "nome": c.rotulo, "assinatura": g.assinatura(cap), "params": c.params, "fonte": {"tipo": fonte.tipo, "params": fonte.params},
@@ -165,6 +170,8 @@ class Modelos:
             ps = [{**p, "tipo": t, "params": p["params"] if meu else BLOCOS[t].params} if p["id"] == a.id else p for p in pecas]
             if t in ("vizinhos", "rede", "linear") and not any(p["tipo"] == "escala" for p in ps):
                 ps = _com_escala(ps, a.id)
+            if fam == "serie" and not meu:
+                ps = _acertar_ciclo(ps, a)
             try:
                 r = self._treinar_rapido(pid, fonte, ps, c.params)
             except ErroArqueia as e:
@@ -182,8 +189,16 @@ class Modelos:
     def custo(self, pid: str, g: Grafo, cap: str) -> dict[str, Any]:
         """Pesos de cada peça e tempo previsto, antes de treinar."""
         c, fonte, pecas = self._receita(g, cap)
-        tok = pecas[0]["params"]
-        if fonte.tipo == "midia":
+        tok, base = pecas[0]["params"], self._base(pid, c)
+        if base:
+            self._tipo_de_base(base, fonte)
+            m = base.modelo
+            mt.herdar(m, base.rede.w, pecas, m["vocab"], m["contexto"] if fonte.tipo == "midia" else int(tok["contexto"]))
+            vocab, contexto = m["vocab"], m["contexto"]
+        elif fonte.tipo == "decisoes":
+            contexto = int(tok["contexto"])
+            vocab = self.contagens.pegar((pid, fonte.params["arquivo"], tok["modo"], tok["vocabulario"], contexto), lambda: dc.corpus(dc.linhas(self.tabela(pid, fonte)), tok["modo"], int(tok["vocabulario"]), contexto)[0].vocab)
+        elif fonte.tipo == "midia":
             d = json.loads(str(aq.desempacotar(self.dep.dado(pid, fonte.params["arquivo"]).read_bytes())["desc"]))
             vocab, contexto = len(d["livro"]) + len(d["rotulos"]), d["tamanho"]
         else:
@@ -193,6 +208,24 @@ class Modelos:
         total = sum(por.values())
         passo = max(0.002, total * contexto * c.params["lote"] / self.ritmo)
         return {"pecas": por, "parametros": total, "vocabulario": vocab, "contexto": contexto, "segundos": round(1.15 * passo * c.params["passos"] + 2, 1), "memoria_mb": round(total * 4 * 5 / 1e6 + 120)}
+
+    def _base(self, pid: str, c: No) -> Pronto | None:
+        """O modelo de onde o fine-tuning continua."""
+        if c.params.get("partida") != "ajuste":
+            return None
+        b = c.params.get("base") or {}
+        try:
+            m = self.versao(pid, str(b.get("cap")), int(b.get("n") or 0))
+        except NaoAchado as e:
+            raise ErroArqueia("O modelo de partida deste fine-tuning não existe mais. Escolha outro em Continuar de.") from e
+        if m.fam != "texto":
+            raise ErroArqueia("Fine-tuning só vale entre SLMs.")
+        return m
+
+    def _tipo_de_base(self, base: Pronto, fonte: No) -> None:
+        tem = "midia" if base.midia else "decisoes" if base.decisoes else "textos"
+        if tem != fonte.tipo:
+            raise ErroArqueia("O modelo de partida aprendeu com outro tipo de dado. Fine-tuning continua no mesmo tipo: textos com textos, imagens com imagens, decisões com decisões.")
 
     def _ponto(self, pid: str, cap: str, ass: str) -> Path:
         return self.pontos / f"{pid}-{cap}-{ass}.npz"
@@ -211,8 +244,13 @@ class Modelos:
             raise ErroArqueia("Este modelo já está treinando.")
         ficha = self._ficha(g, cap, fonte)
         ponto = self._ponto(pid, cap, ficha["assinatura"])
+        self.custo(pid, g, cap)  # confere o vocabulário e o fine-tuning antes de abrir outro processo
         self._apagar_pontos(pid, cap, ponto)
-        cfg = {
+        partida = None
+        if base := self._base(pid, c):
+            partida = self.pontos / f"{pid}-{cap}-base.npz"
+            aq.gravar(partida, aq.empacotar({**{f"w/{k}": v for k, v in base.rede.w.items()}, "modelo": np.array(json.dumps({k: base.modelo.get(k) for k in ("pecas", "vocab", "contexto", "dicionario", "midia", "decisoes")}))}))
+        cfg = {"base": str(partida) if partida else None,
             "arquivo": str(self.dep.dado(pid, fonte.params["arquivo"])), "fonte": fonte.tipo, "pedacos": pecas[0]["params"], "pecas": pecas, "params": c.params, "separador": fonte.params.get("separador", ""),
             "assinatura": ficha["assinatura"], "ponto": str(ponto), "saida": str(self.pontos / f"{pid}-{cap}-pronto.npz"),
         }
@@ -268,6 +306,7 @@ class Modelos:
             q: dict[str, Any] = {"familia": fam, "problemas": g.problemas(c.id)}
             out[c.id] = q
             if fam == "agente":
+                q["nucleo"] = self._nucleo(pid, g, c.id, usos)
                 continue
             ass, ns = g.assinatura(c.id) if not q["problemas"] else "", self.dep.numeros(pid, c.id)
             r = self.rascunhos.get((pid, c.id))
@@ -280,6 +319,17 @@ class Modelos:
             if fam == "texto" and (t := self.andamento(pid, c.id, ass, 10**9)):
                 q["treino"] = {k: t.get(k) for k in ("estado", "passo", "total", "mensagem")}
         return out
+
+    def _nucleo(self, pid: str, g: Grafo, cap: str, usos: dict[str, int]) -> dict[str, Any] | None:
+        """Quem decide pelo agente, e o que está ligado mas ele ainda não aprendeu a usar."""
+        n = g.nucleo(cap)
+        if n is None:
+            return None
+        q: dict[str, Any] = {"no": n.id, "tipo": "llm" if n.tipo == "llm" else "slm", "pronto": n.tipo == "llm" or n.id in usos, "faltam": []}
+        if q["tipo"] == "slm" and q["pronto"]:
+            sabe = (self.ficha(pid, n.id, usos[n.id])["modelo"].get("decisoes") or {}).get("rotulos", [])
+            q["faltam"] = [r for r in g.opcoes(cap) if r not in sabe]
+        return q
 
     def versao(self, pid: str, cap: str, n: int) -> Pronto:
         return self.prontos.pegar((pid, cap, n), lambda: Pronto(self.ficha(pid, cap, n), self.dep.pesos(pid, cap, n)))
@@ -333,6 +383,25 @@ def _com_escala(ps: list[dict[str, Any]], alvo: str) -> list[dict[str, Any]]:
             p = {**p, "de": ["_escala"]}
         out.append(p)
     return out
+
+
+def _acertar_ciclo(ps: list[dict[str, Any]], a: No) -> list[dict[str, Any]]:
+    """Quem já cuida do ciclo dispensa a peça Ciclo, e quem não cuida a recebe. Assim todos sabem o mesmo sobre a série."""
+    ps = [dict(p) for p in ps]
+    eu = next(p for p in ps if p["id"] == a.id)
+    c = next((p for p in ps if p["tipo"] == "ciclo"), None)
+    dias = c["params"]["dias"] if c else a.params.get("dias") if a.tipo in TROCAM_CICLO else None
+    if eu["tipo"] in TROCAM_CICLO:
+        if c:
+            ps.remove(c)
+            for p in ps:
+                p["de"] = [c["de"][0] if d == c["id"] else d for d in p["de"]]
+        if dias:
+            eu["params"] = {**eu["params"], "dias": dias}
+    elif dias and dias > 1 and not c:
+        ps.insert(ps.index(eu), {"id": "_ciclo", "tipo": "ciclo", "params": {"dias": dias}, "de": eu["de"]})
+        eu["de"] = ["_ciclo"]
+    return ps
 
 
 def _valor(v: Any) -> str:

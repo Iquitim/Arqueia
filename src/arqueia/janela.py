@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from arqueia import __version__, chamadas
-from arqueia.config import Pastas, descobrir
+from arqueia.config import Pastas, descobrir, tema_guardado
 from arqueia.erros import ErroArqueia
 
 # Sempre a mesma porta quando dá: a posição dos painéis e o tema ficam guardados por endereço.
@@ -213,7 +213,7 @@ def abrir(pastas: Pastas, pedido: Path | None = None) -> None:
 
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["ALLOW_FILE_URLS"] = False
-    motor, noite, estado = Motor(pastas), escuro(), {"pode": False, "saindo": False, "erro": None}
+    motor, noite, estado = Motor(pastas), tema == "escuro" if (tema := tema_guardado(pastas)) else escuro(), {"pode": False, "saindo": False, "erro": None}
     simbolo = (Path(__file__).parent / "web/img/Arqueia-simbolo.svg").read_text(encoding="utf-8")
     simbolo = simbolo[simbolo.index("<svg") :]
     fundo = "#17101F" if noite else "#FAF7FE"
@@ -245,6 +245,8 @@ def abrir(pastas: Pastas, pedido: Path | None = None) -> None:
         except Exception:
             registro.exception("a tela não respondeu ao fechar")
         try:
+            if w.evaluate_js("document.body.dataset.pendente || ''") and caixa("Há dados mudados e ainda não salvos em uma janela de dados.\n\nSair e perder essas mudanças?", PERGUNTA) != SIM:
+                return
             if not _salvar_antes(motor):
                 return
         except Exception:  # um defeito aqui não pode prender a pessoa no programa

@@ -56,10 +56,27 @@ class Mesa:
         return self.no("textos", x, y, nome, arquivo=self.lab.dep.guardar_dado(self.pid, texto.encode(), "txt"), separador=separador)
 
     def midia(self, x: float, y: float, nome: str, qual: str) -> str:
-        return self.no("midia", x, y, nome, arquivo=entrada.guardar_midia(self.lab.dep, self.pid, *midia_pronta(qual)))
+        return self.no("midia", x, y, nome, arquivo=entrada.guardar_midia(self.lab.dep, self.pid, *midia_pronta(qual)), quer={"desenhos": "imagem", "sons": "som", "videos": "video"}[qual])
+
+    def decisor(self, x: float, y: float, agente: str, qual: str) -> None:
+        """O núcleo do agente: um SLM que aprendeu com exemplos feitos a partir do que está ligado. Os exemplos acompanham o programa."""
+        f = _pasta() / f"decisoes-{qual}.npz"
+        arq = self.lab.dep.guardar_dado(self.pid, f.read_bytes(), "npz") if f.is_file() else None
+        dado = self.no("decisoes", x, y + 23, "Exemplos de decisão", arquivo=arq)
+        slm = self.cap("texto", x + 290, y, "Decisor", [("tokenizador", {"contexto": 24, "vocabulario": 900}), ("embedding", {"d": 48, "posicao": "rotativa"}), "atencao", "densa", "norma", "proxima"], f"decisor-{qual}", passos=300, lote=32, taxa=3)
+        self.liga(slm, dado)
+        self.liga(agente, slm)
 
     def dentro(self, cap: str, tipo: str) -> str:
         return next(n.id for n in self.g.nos if n.pai == cap and n.tipo == tipo)
+
+
+def dado_pronto(lab: Laboratorio, pid: str, qual: str) -> tuple[str, str, str]:
+    """(tipo do bloco, arquivo guardado, nome)."""
+    if qual == "texto":
+        return "textos", lab.dep.guardar_dado(pid, dados.historias().encode(), "txt"), "Histórias curtas"
+    nome, rotulo = {"imagem": ("desenhos", "Formas coloridas"), "som": ("sons", "Efeitos curtos"), "video": ("videos", "Bolas em movimento")}[qual]
+    return "midia", entrada.guardar_midia(lab.dep, pid, *midia_pronta(nome)), rotulo
 
 
 FAZ_MIDIA = {"desenhos": dados.desenhos, "sons": dados.sons, "videos": dados.videos}
@@ -69,8 +86,11 @@ def _pasta() -> Any:
     return files("arqueia.exemplos") / "treinados"
 
 
+PROMPT = "Você é o assistente da {onde}. Ajude a equipe a decidir o dia.\n- Responda em português, em poucas frases.\n- Use as ferramentas para obter números e nunca invente dados.\n- Se faltar informação, pergunte."
+
+
 def midia_pronta(qual: str) -> tuple[dict[str, Any], Any]:
-    """Os pedaços já cortados acompanham o programa: cortar de novo levaria segundos e daria no mesmo."""
+    """Os tokens já cortados acompanham o programa: cortar de novo levaria segundos e daria no mesmo."""
     f = _pasta() / f"{qual}-dados.npz"
     if f.is_file():
         d = aq.desempacotar(f.read_bytes())
@@ -97,7 +117,7 @@ def central(m: Mesa) -> None:
     ro = m.no("rota", 1210, 60, "Rota do dia")
     ec = m.no("escrever", 910, 0, "Avisar clientes", comeco="Cliente: {cliente}. Região: {região}. Horário: 18h. Risco: alto. Mensagem:", confere="cliente, região", filtro="atrasou: chance de sim", corte=50)
     eq = m.no("dimensionar", 610, 370, "Entregadores", cada=38)
-    ag = m.cap("agente", 1210, 210, "Assistente")
+    ag = m.cap("agente", 1210, 210, "Assistente", instrucoes=PROMPT.format(onde="central de entregas"))
     co = m.dentro(ag, "condutor")
     me = m.no("memoria", 20, 146, None, ag, itens=["Segunda é dia de inventário"])
     gr = m.no("conhecimento", 206, 146, None, ag, fatos=[["Norte", "é atendido por", "Carla"], ["Sul", "é atendido por", "Bruno"], ["Leste", "é atendido por", "Bruno"], ["Bruno", "dirige", "a van azul"], ["Carla", "dirige", "a moto"]])
@@ -110,7 +130,8 @@ def central(m: Mesa) -> None:
     m.liga(ro, es)
     m.liga(ec, ap, red)
     m.liga(eq, dem)
-    m.liga(ag, ap, ro, eq, ris, dem)
+    m.liga(ag, ap, ro, eq, ris, dem, red)
+    m.decisor(610, 490, ag, "central")
 
 
 def licao(m: Mesa) -> None:
@@ -139,6 +160,17 @@ def previsoes(m: Mesa) -> None:
             m.liga(e, q)
 
 
+def lebre(m: Mesa) -> None:
+    h = m.tabela(0, 260, "Vendas da loja", dados.loja(), "serie", valor="vendas", data="dia")
+    c, e = m.no("comparar", 640, 230), m.no("dimensionar", 640, 390, "Atendentes", recurso="pessoas", cada=20)
+    for i, (nome, ps) in enumerate((("LEBRE", ["lebre"]), ("LEBRE sem outras colunas", [("lebre", {"fora": ["procura", "anúncios", "dólar"]})]), ("Holt-Winters", ["holtwinters"]), ("ARIMA", ["ciclo", "arima"]), ("Árvores em sequência", ["ciclo", "boosting_serie"]))):
+        q = m.cap("serie", 290, i * 120, nome, ["historico", *ps, "prever"])
+        m.liga(q, h)
+        m.liga(c, q)
+        if not i:
+            m.liga(e, q)
+
+
 def preco(m: Mesa) -> None:
     h = m.tabela(0, 60, "Imóveis vendidos", dados.imoveis())
     r = m.cap("tabela", 290, 0, "Regressão", ["colunas", "escala", "linear", "decisao"], alvo="preço")
@@ -154,11 +186,12 @@ def oficina(m: Mesa) -> None:
     e = m.no("escolher", 300, 0, "O que cabe no dia", valor="importância", custo="minutos", limite=900)
     d = m.no("distribuir", 620, 0, "Quem faz o quê", tempo="minutos", pessoas=3)
     r = m.no("rota", 300, 190, "Por onde passar")
-    a = m.cap("agente", 940, 80, "Assistente")
+    a = m.cap("agente", 940, 80, "Assistente", instrucoes=PROMPT.format(onde="oficina"))
     m.liga(e, t)
     m.liga(d, e)
     m.liga(r, t)
     m.liga(a, e, d, r)
+    m.decisor(300, 320, a, "oficina")
 
 
 def clientes(m: Mesa) -> None:
@@ -173,7 +206,7 @@ def clientes(m: Mesa) -> None:
     ])
     rs = m.no("resumir", 1480, 20, "Trabalho por ação", grupo="ação", conta="somar", coluna="em jogo")
     es = m.no("escolher", 1190, 230, "Quem recebe oferta", valor="em jogo", custo="custo da oferta", limite=600, grupo="plano", por_grupo=4)
-    ag = m.cap("agente", 1480, 220, "Assistente")
+    ag = m.cap("agente", 1480, 220, "Assistente", instrucoes=PROMPT.format(onde="área de clientes"))
     m.liga(ris, his)
     m.liga(ap, hoje, ris)
     m.liga(co, ap)
@@ -181,6 +214,7 @@ def clientes(m: Mesa) -> None:
     m.liga(rs, re)
     m.liga(es, co)
     m.liga(ag, re, es, ris)
+    m.decisor(900, 360, ag, "clientes")
 
 
 def combinar(m: Mesa) -> None:
@@ -213,6 +247,7 @@ EXEMPLOS: dict[str, tuple[str, str, str, str, Any]] = {
     "metodos": ("Sete métodos, a mesma tabela", "comparar", "Tabela", "Árvore, floresta, árvores em sequência, Bayes, vizinhos, regressão e rede neural na mesma prova.", metodos),
     "preco": ("Estimar o preço de um imóvel", "linha", "Tabela", "Uma soma de pesos contra árvores que se corrigem. Quando vale a pena complicar?", preco),
     "previsoes": ("Seis jeitos de prever", "serie", "Série", "Da ideia mais simples à floresta, prevendo os mesmos dias.", previsoes),
+    "lebre": ("A LEBRE e as outras colunas", "lebre", "Série", "Seis anos de vendas. Um método que aprende enquanto prevê descobre quais colunas ajudam, e é comparado aos clássicos.", lebre),
     "clientes": ("Clientes que podem sair", "pessoa", "Do dado à decisão", "Prevê quem vai cancelar, calcula quanto está em jogo, decide a ação e escolhe quem recebe oferta dentro do orçamento.", clientes),
     "combinar": ("Comprar e combinar", "pares", "Pesquisa operacional", "Atinge a meta gastando menos e forma as melhores duplas. Só otimização, sem modelo.", combinar),
     "oficina": ("Planejar o dia", "plano", "Pesquisa operacional", "Escolher tarefas, dividir entre pessoas e montar a rota, sem nenhum modelo treinado.", oficina),

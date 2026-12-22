@@ -11,11 +11,28 @@ from pathlib import Path
 
 import numpy as np
 
+from arqueia.agente import exemplos
 from arqueia.config import Pastas
 from arqueia.exemplos import galeria
 from arqueia.servico.laboratorio import Laboratorio
 
 DESTINO = Path(galeria.__file__).parent / "treinados"
+
+
+DE = {"avisos": "central", "historias": "licao"} | {f"decisor-{q}": q for q in ("central", "clientes", "oficina")}
+
+
+def _exemplos_de_decisao(lab: Laboratorio, ex: str) -> None:
+    """Monta o projeto, executa e cria os exemplos a partir do que está ligado ao agente, como a tela faz."""
+    (DESTINO / f"decisoes-{ex}.npz").unlink(missing_ok=True)
+    pid = galeria.abrir(lab, ex)
+    g = lab.grafo(pid)
+    cap = next(n.id for n in g.nos if n.tipo == "cap_agente")
+    t, avisos = exemplos.para_agente(pid, g, cap, lab.fluxo)
+    assert not avisos, avisos
+    with (DESTINO / f"decisoes-{ex}.npz").open("wb") as f:
+        t.gravar(f)
+    print(ex, t.n, "exemplos de decisão")
 
 
 def main(quais: list[str]) -> None:
@@ -27,13 +44,15 @@ def main(quais: list[str]) -> None:
                 f.unlink(missing_ok=True)
                 desc, seq = galeria.midia_pronta(nome)
                 np.savez_compressed(f, desc=np.array(json.dumps(desc)), seq=seq)
-            ex = "central" if nome == "avisos" else "licao" if nome == "historias" else nome
+            ex = DE.get(nome, nome)
+            if nome.startswith("decisor-"):
+                _exemplos_de_decisao(lab, ex)
             pid = lab.dep.criar(ex)
             m = galeria.Mesa(lab, pid)
             galeria.EXEMPLOS[ex][4](m)
             lab.dep.gravar_grafo(pid, m.g)
             g = lab.grafo(pid)
-            cap = m.prontos[0][0]
+            cap = next(c for c, treinado in m.prontos if treinado == nome)
             lab.modelos.treinar(pid, g, cap)
             while (e := lab.modelos.andamento(pid, cap, g.assinatura(cap), 10**9))["estado"] not in ("concluído", "falhou"):
                 time.sleep(0.5)
@@ -48,4 +67,4 @@ def main(quais: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["avisos", "historias", "desenhos", "sons", "videos"])
+    main(sys.argv[1:] or ["avisos", "historias", "desenhos", "sons", "videos", "decisor-central", "decisor-clientes", "decisor-oficina"])

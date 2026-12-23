@@ -84,8 +84,9 @@ const SO_SE = {
   dimensionar: { coluna: (p, n) => vem(n, "tabela"), folga: (p, n) => vem(n, "modelo") },
 };
 const cabe = (n, c) => { const f = SO_SE[n.tipo]?.[c.k]; return !f || !!f(n.params, n); };
-export function camposHtml(n, abertos) {
-  const cs = P.bloco(n).campos.filter((c) => !c.onde && cabe(n, c)), extra = cs.filter((c) => c.extra);
+/* ``onde``: os campos que têm lugar próprio, como a ficha de um agente. */
+export function camposHtml(n, abertos, onde = "") {
+  const cs = P.bloco(n).campos.filter((c) => (c.onde || "") === onde && cabe(n, c)), extra = cs.filter((c) => c.extra);
   const mudouExtra = extra.some((c) => JSON.stringify(n.params[c.k]) !== JSON.stringify(P.bloco(n).params[c.k]));
   return `${cs.filter((c) => !c.extra).map((c) => um(n, c)).join("")}${extra.length ? `<details class="mais" ${abertos || mudouExtra ? "open" : ""}><summary>Mais ajustes</summary><div class="pilha">${extra.map((c) => um(n, c)).join("")}</div></details>` : ""}`;
 }

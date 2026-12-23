@@ -10,7 +10,7 @@ export function pintar() {
   const c = capDoFoco(), fam = c?.aberta ? cat.familias[P.familia(c)].nome : null, q = semAcento(st.busca.trim());
   const gs = fam ? [fam, ...cat.grupos.filter((g) => g !== fam)] : cat.grupos;
   const h = gs.map((g) => {
-    const l = Object.values(cat.blocos).filter((b) => b.grupo === g && (!q || semAcento(`${b.nome} ${b.tecnico} ${b.como}`).includes(q)));
+    const l = Object.values(cat.blocos).filter((b) => b.grupo === g && !["membro", "codigo"].includes(b.tipo) && (!q || semAcento(`${b.nome} ${b.tecnico} ${b.como}`).includes(q)));
     const aberto = q || (fam ? st.dentro[g] ?? g === fam : st.abertos[g]);
     return l.length ? `<details data-grupo="${g}" ${aberto ? "open" : ""}><summary>${g}${g === fam ? "<small>cápsula aberta</small>" : ""}</summary><div>${l.map((b) => `<button class="pega" data-tipo="${b.tipo}" style="--cor:var(--cat-${b.cat})" data-dica="${esc(b.como)}${b.tecnico ? ` (${esc(b.tecnico)})` : ""}"><span class="chapa">${ic(b.icone)}</span>${esc(b.nome)}</button>`).join("")}</div></details>` : "";
   }).join("");

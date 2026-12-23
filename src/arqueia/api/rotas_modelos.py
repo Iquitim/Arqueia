@@ -6,13 +6,11 @@ import secrets
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from arqueia.api.comum import Lab, baixar
+from arqueia.api.comum import Lab
 from arqueia.dominio.grafo import Fio, No
 from arqueia.erros import ErroArqueia
-from arqueia.exportar.pacote import montar
 from arqueia.familias.midia import pedacos as md
 from arqueia.familias.serie import modelo as serie
 from arqueia.familias.tabela import explicar
@@ -150,17 +148,6 @@ def rascunhar(lab: Lab, pid: str, cap: str, r: Rascunho) -> dict[str, Any]:
     return lab.modelos.rascunhar(pid, lab.grafo(pid), cap, r.nos, r.fios)
 
 
-@rotas.get("/{cap}/versoes/{n}/exportar")
-def exportar(lab: Lab, pid: str, cap: str, n: int) -> Response:
-    f = lab.modelos.ficha(pid, cap, n)
-    return baixar(montar(f, lab.dep.pesos(pid, cap, n), _prompt(lab, pid, cap)), f"{f['nome']} v{n}.zip", "application/zip")
-
-
-def _prompt(lab: Any, pid: str, cap: str) -> str:
-    n = next((n for n in lab.grafo(pid).nos if n.id == cap), None)
-    return str(n.params.get("prompt", "")) if n else ""
-
-
 # ---------------------------------------------------------------- explorar
 @rotas.post("/{cap}/ver")
 def ver(lab: Lab, pid: str, cap: str, v: Ver) -> Any:
@@ -213,7 +200,7 @@ def _texto(m: Pronto, v: Ver) -> Any:
         raise ErroArqueia("Este modelo não tem essa visão.")
     with m.trava:
         if v.o == "decidir":
-            return dc.chances(m.rede, m.dic, m.decisoes, v.texto)
+            return dc.chances(m.redes, m.dic, m.decisoes, v.texto)
         if v.o == "olhar":
             r = dentro.olhar(m.rede, ids, m.dic.lista, v.fora, v.amostragem)
             return {**r, "cortou": len(ids) > len(r["ids"])}

@@ -5,7 +5,7 @@ A interface lê este catálogo. Nenhum bloco é descrito em outro lugar.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 from arqueia.dominio import receita
@@ -24,7 +24,7 @@ class Campo:
     opcoes: tuple[tuple[str, str], ...] = ()
     vazio: str = ""  # como a tela chama "nenhuma coluna escolhida"
     extra: bool = False  # aparece em "Mais ajustes"
-    onde: str = ""  # "receita": editado na receita do treino, e não no formulário
+    onde: str = ""  # "receita" ou "ficha": editado em um lugar próprio, e não no formulário
 
 
 @dataclass(frozen=True)
@@ -77,7 +77,7 @@ ATALHO = liga("atalho", "Conexão residual", "É o atalho da peça: soma o que e
 NORMA = escolha("norma", "Normalização", [("antes", "Antes"), ("depois", "Depois"), ("sem", "Sem")], "Põe os números em uma faixa estável. Antes da peça é o mais usado hoje, e depois é o do artigo original.", True)
 
 FONTES, MODELOS, USAR, TABELAS, DECIDIR, AGENTE = "Dados", "Modelos", "Usar modelos", "Trabalhar a tabela", "Decidir", "Agente"
-P_TEXTO, P_TABELA, P_SERIE, P_AGENTE = "Peças do SLM", "Peças de tabela", "Peças de série", "Peças do agente"
+P_TEXTO, P_TABELA, P_SERIE, P_AGENTE, P_EQUIPE = "Peças do SLM", "Peças de tabela", "Peças de série", "Peças do agente", "Peças da equipe"
 INSTRUCOES = "Você ajuda a pessoa com os dados e modelos deste projeto. Responda em português, de forma curta. Use as ferramentas para obter números e nunca invente dados."
 _B: list[Bloco] = []
 
@@ -160,13 +160,24 @@ _b("escrever", "Escrever textos", "saida", "carta", "tabela modelo", "tabela", U
 _b("comparar", "Comparar modelos", "saida", "comparar", "modelo", "resultado", USAR, "Põe lado a lado modelos do mesmo tipo, nos mesmos casos, e diz se a diferença pode ser acaso.", varias=True, aceita=("texto", "tabela", "serie"))
 
 # ---------------------------------------------------------------- agente
-_b("cap_agente", "Agente", "saida", "agente", "nucleo modelo tabela resultado", None, AGENTE, "Lê o seu pedido e decide o que usar para responder. O núcleo é o modelo de linguagem que decide. O resto que você ligar vira ferramenta dele.", familia="agente", varias=True,
-   params={"instrucoes": INSTRUCOES, "exemplos": False},
-   campos=(Campo("instrucoes", "Prompt de sistema", "texto", "Quem o agente é, o que deve fazer e o que não pode."),))
+_ENTREGA = [("tudo", "Qualquer coisa"), ("texto", "Texto"), ("numeros", "Números"), ("lista", "Uma lista ou tabela")]
+FICHA = (Campo("funcao", "Função", "linha", "O que ele faz, em uma frase. É por ela que os colegas o escolhem.", onde="ficha"), Campo("quando", "Quando chamar", "linha", "Em que pedidos os colegas devem chamá-lo.", onde="ficha"),
+         Campo("recebe", "O que recebe", "escolha", "O que ele espera do colega anterior.", opcoes=tuple(_ENTREGA), onde="ficha"), Campo("devolve", "O que devolve", "escolha", "O que o colega seguinte pode esperar dele.", opcoes=tuple(_ENTREGA), onde="ficha"))
+_b("cap_agente", "Agente", "saida", "agente", "nucleo modelo tabela resultado agente", "agente", AGENTE, "Lê o seu pedido e decide o que usar para responder. O núcleo é o modelo de linguagem que decide. O resto que você ligar vira ferramenta dele, inclusive outros agentes.", familia="agente", varias=True,
+   params={"instrucoes": INSTRUCOES, "exemplos": False, "funcao": "", "quando": "", "recebe": "tudo", "devolve": "tudo"},
+   campos=(Campo("instrucoes", "Prompt de sistema", "texto", "Quem o agente é, o que deve fazer e o que não pode."), *FICHA))
+_b("cap_equipe", "Equipe", "saida", "pessoa", "agente", None, AGENTE, "Vários agentes respondem juntos a um pedido. Vale a pena quando separa assuntos, ferramentas ou modelos. Cada agente a mais custa tempo e traz uma chance de erro.", tecnico="multi-agent system", familia="equipe", varias=True,
+   params={"forma": "supervisor", "falha": "tentar", "memoria": "separada", "passos": 12, "minutos": 10, "tokens": 60, "prova": []},
+   campos=(escolha("forma", "Forma", [("supervisor", "Supervisor"), ("passagem", "Passagem"), ("sequencia", "Sequência"), ("grafo", "Grafo")], "Supervisor: um agente chama os outros e responde por todos. Passagem (handoff): um agente entrega a conversa a outro. Sequência: cada um recebe o resultado do anterior. Grafo: você desenha os caminhos, com condições e voltas."),
+           escolha("falha", "Se um agente falhar", [("tentar", "Tentar de novo"), ("pular", "Seguir sem ele"), ("parar", "Parar")], "Tentar de novo: uma vez, e depois segue sem ele. A resposta diz quem faltou.", True),
+           escolha("memoria", "Memória", [("separada", "Cada um com a sua"), ("partilhada", "Todos leem todas")], "Partilhada: cada agente também lê as anotações dos colegas. Só escreve nas suas.", True),
+           faixa("passos", "Limite de passos", 2, 60, 1, "Cada vez que um agente trabalha é um passo. Ao chegar ao limite, a equipe para e diz onde.", extra=True), faixa("minutos", "Limite de tempo", 1, 60, 1, "O tempo que você leva para responder a uma permissão não conta.", " min", True),
+           faixa("tokens", "Limite de tokens", 5, 500, 5, "Soma do que todos leram e escreveram em um pedido.", " mil", True)))
 _b("pedido", "Pedido", "representacao", "fala", "", "pedido", P_AGENTE, "Por onde a sua mensagem entra.", em="agente")
 _b("condutor", "Orquestrador", "processamento", "agente", "pedido apoio", "resposta", P_AGENTE, "Leva o pedido ao núcleo e cumpre o que ele decide: usar um bloco, chamar uma ferramenta ou responder.", em="agente", varias=True,
-   params={"confianca": 60, "limite": 6},
+   params={"confianca": 60, "assunto": "", "limite": 6},
    campos=(faixa("confianca", "Confiança mínima", 0, 95, 5, "Com um SLM no núcleo: abaixo desta chance, ele pergunta em vez de agir.", "%"),
+           Campo("assunto", "Palavras do assunto", "linha", "Com um SLM no núcleo: ele não responde a pedidos cheios de palavras que desconhece. Acrescente aqui as que o seu negócio usa, separadas por vírgula."),
            faixa("limite", "Máximo de passos", 1, 20, 1, "Com um LLM no núcleo: ao chegar ao limite, ele para e avisa.")))
 _b("memoria", "Memória", "representacao", "memoria", "", "apoio", P_AGENTE, "Guarda o que você conta ao agente. Tudo fica visível e pode ser apagado.", em="agente", params={"itens": []})
 _b("conhecimento", "Grafo de conhecimento", "representacao", "grafo", "", "apoio", P_AGENTE, "Fatos ligados entre si, como “Norte é atendido por Ana”. Responde perguntas que dependem de relações.", tecnico="knowledge graph", em="agente", params={"fatos": []})
@@ -174,9 +185,19 @@ _b("mcp", "Servidor MCP", "representacao", "ferramenta", "", "apoio", P_AGENTE, 
    params={"nome": "", "transporte": "programa", "comando": "", "endereco": ""},
    campos=(escolha("transporte", "Como conectar", [("programa", "Programa deste computador"), ("endereco", "Endereço")], "Programa inicia um comando aqui. Endereço conversa com um serviço pela rede."),
            Campo("comando", "Comando", "linha", "Exatamente o que será executado."), Campo("endereco", "Endereço", "linha", "Por exemplo, http://localhost:8000/mcp.")))
+_b("codigo", "Código não traduzido", "representacao", "codigo", "", "apoio", P_AGENTE, "Um trecho em Python de um projeto importado, que não tem bloco igual aqui. Vem desligado. Se for uma ferramenta que roda sozinha, dá para ler o código e ligar.", em="agente",
+   params={"codigo": "", "motivo": "", "origem": "", "linha": 0, "funcao": "", "como": "", "parametros": [], "de": ""})
 _b("a2a", "Agente A2A", "representacao", "caminhao", "", "apoio", P_AGENTE, "Um agente de fora, de outra pessoa ou empresa, a quem o seu pode pedir ajuda. A2A é o padrão aberto para agentes conversarem entre si. A resposta dele é informação, nunca ordem.", tecnico="Agent2Agent", em="agente",
    params={"nome": "", "endereco": ""}, campos=(Campo("endereco", "Endereço", "linha", "O endereço que o outro agente publica."),))
 _b("resposta", "Resposta", "saida", "saida", "resposta", None, P_AGENTE, "O que volta para você, com a fonte de cada informação.", em="agente")
+
+# ---------------------------------------------------------------- peças de equipe
+_TAREFA = Campo("tarefa", "A parte dele", "texto", "Opcional. O que ele deve fazer com o pedido. Em branco, ele recebe o pedido como veio.")
+_b("chegada", "Pedido", "representacao", "fala", "", "passe", P_EQUIPE, "Por onde o pedido entra na equipe.", em="equipe")
+_b("membro", "Agente da equipe", "processamento", "agente", "passe", "passe", P_EQUIPE, "O lugar de um agente na equipe. O agente em si continua no canvas, com o que está ligado a ele.", em="equipe", varias=True, params={"agente": "", "tarefa": ""}, campos=(_TAREFA,))
+_b("membro_fora", "Agente de fora", "processamento", "globo", "passe", "passe", P_EQUIPE, "Um agente de outra pessoa ou empresa, por A2A. Cada uso pede a sua permissão, e a resposta dele é informação, nunca ordem.", tecnico="Agent2Agent", em="equipe", varias=True, params={"endereco": "", "funcao": "", "quando": "", "tarefa": ""},
+   campos=(Campo("endereco", "Endereço", "linha", "O endereço que o outro agente publica."), *(replace(c, onde="") for c in FICHA[:2]), _TAREFA))
+_b("entrega", "Resposta", "saida", "saida", "passe", None, P_EQUIPE, "O que volta para você, com quem participou.", em="equipe", varias=True)
 
 # ---------------------------------------------------------------- peças de texto
 _b("tokenizador", "Tokens", "representacao", "token", "texto", "ids", P_TEXTO, "Corta o texto em tokens e dá um número a cada um. Token é a menor parte que o modelo lê: uma palavra, um trecho de palavra ou uma letra.", tecnico="tokenizador", em="texto", params={"modo": "palavra", "contexto": 32, "vocabulario": 800},
@@ -193,8 +214,9 @@ _b("vizinhanca", "Convolução causal", "processamento", "recorrente", "vetor", 
    campos=(faixa("janela", "Tokens vistos", 2, 8, 1, "Quantos tokens para trás ela mistura."), NORMA, ATALHO))
 _b("norma", "Normalização", "processamento", "norm", "vetor", "vetor", P_TEXTO, "Mantém os números em uma faixa estável, para o treino não disparar.", tecnico="RMSNorm", em="texto")
 _b("somar", "Somar caminhos", "processamento", "mais", "vetor", "vetor", P_TEXTO, "Junta dois ou mais caminhos paralelos.", em="texto", varias=True)
-_b("proxima", "Próximo token", "saida", "saida", "vetor", None, P_TEXTO, "Dá uma nota, o logit, a cada token do vocabulário, e o softmax transforma as notas em chances.", tecnico="logits e softmax", em="texto", params={"divide": True},
-   campos=(liga("divide", "Dividir pesos com o Embedding", "Usa a mesma tabela na entrada e na saída. Economiza pesos e costuma ajudar modelos pequenos.", True),))
+_b("proxima", "Próximo token", "saida", "saida", "vetor", None, P_TEXTO, "Dá uma nota, o logit, a cada token do vocabulário, e o softmax transforma as notas em chances.", tecnico="logits e softmax", em="texto", params={"divide": True, "vies": True},
+   campos=(liga("divide", "Dividir pesos com o Embedding", "Usa a mesma tabela na entrada e na saída. Economiza pesos e costuma ajudar modelos pequenos.", True),
+           liga("vies", "Viés na saída", "Uma nota fixa por token, somada no fim. Os modelos abertos atuais não usam, e o Ollama não a lê.", True)))
 
 # ---------------------------------------------------------------- peças de tabela
 _b("colunas", "Colunas", "representacao", "tabela", "tabela", "dados", P_TABELA, "Escolhe o que o modelo pode olhar. Tipos viram colunas de sim ou não, e vazios recebem o valor do meio.", em="tabela", params={"fora": []},
@@ -247,6 +269,7 @@ FAMILIAS: dict[str, Familia] = {f.id: f for f in (
     Familia("tabela", P_TABELA, "cap_tabela", ("tabela",), "colunas", "decisao", ("colunas", "floresta", "decisao")),
     Familia("serie", P_SERIE, "cap_serie", ("serie",), "historico", "prever", ("historico", "ciclo", "suave", "prever")),
     Familia("agente", P_AGENTE, "cap_agente", (), "pedido", "resposta", ("pedido", "condutor", "resposta")),
+    Familia("equipe", P_EQUIPE, "cap_equipe", (), "chegada", "entrega", ("chegada", "entrega")),
 )}
 METODOS_TABELA = ("arvore", "floresta", "boosting", "bayes", "vizinhos", "linear", "rede")
 METODOS_SERIE = tuple(s[0] for s in _SERIES)
@@ -255,7 +278,7 @@ FAMILIAS_DE_METODOS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     "tabela": (("Fáceis de ler", ("linear", "arvore")), ("Muitas árvores juntas", ("floresta", "boosting")), ("Por chance e semelhança", ("bayes", "vizinhos")), ("Rede neural", ("rede",))),
     "serie": (("Simples", ("ultimo", "semana", "media")), ("Estatísticos", ("suave", "tendencia", "holtwinters", "autorreg", "arima")), ("Aprendizado de máquina", ("floresta_serie", "boosting_serie")), ("Feitos para mudanças", ("provas", "lebre"))),
 }
-GRUPOS = (FONTES, MODELOS, USAR, TABELAS, DECIDIR, AGENTE, P_TEXTO, P_TABELA, P_SERIE, P_AGENTE)
+GRUPOS = (FONTES, MODELOS, USAR, TABELAS, DECIDIR, AGENTE, P_TEXTO, P_TABELA, P_SERIE, P_AGENTE, P_EQUIPE)
 
 
 def catalogo() -> dict[str, Any]:

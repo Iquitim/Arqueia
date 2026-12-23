@@ -8,7 +8,7 @@ export function buscar(acoes) {
   const itens = [
     ...P.nos.filter((n) => !n.pai).map((n) => ({ nome: P.nomeDe(n), sub: "neste fluxo", ic: P.bloco(n).icone, faz: () => A.ir(n.id) })),
     ...acoes,
-    ...Object.values(cat.blocos).map((b) => ({ nome: b.nome, sub: `acrescentar${b.tecnico ? `, ${b.tecnico}` : ""}`, mais: b.como, ic: b.icone, faz: () => A.acrescentar(b.tipo) })),
+    ...Object.values(cat.blocos).filter((b) => !["membro", "codigo"].includes(b.tipo)).map((b) => ({ nome: b.nome, sub: `acrescentar${b.tecnico ? `, ${b.tecnico}` : ""}`, mais: b.como, ic: b.icone, faz: () => A.acrescentar(b.tipo) })),
     ...PAGINAS.map(([id, t]) => ({ nome: t, sub: "manual", ic: "ajuda", faz: () => manual(id) })),
   ];
   let achados = [], i = 0;

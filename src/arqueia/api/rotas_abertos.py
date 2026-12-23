@@ -8,6 +8,7 @@ from fastapi import APIRouter, UploadFile
 from pydantic import BaseModel, Field
 
 from arqueia.abertos import dados as da
+from arqueia.abertos import relatorio
 from arqueia.agente.rede import ollama_modelos
 from arqueia.api.comum import Lab
 from arqueia.erros import ErroArqueia
@@ -104,6 +105,11 @@ def esquecer(lab: Lab, r: Ref) -> dict[str, bool]:
 def apagar(lab: Lab, r: Ref) -> dict[str, bool]:
     lab.abertos.apagar(r.ref)
     return OK
+
+
+@rotas.get("/abertos/relatorio")
+def ver_relatorio(lab: Lab) -> dict[str, str]:
+    return {"texto": relatorio.escrever(lab.abertos)}
 
 
 @rotas.post("/abertos/modelos/testar")

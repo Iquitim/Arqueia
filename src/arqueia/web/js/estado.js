@@ -1,6 +1,7 @@
 /* Liga a tela ao motor: salva sozinho, recalcula os modelos rápidos, acompanha treinos e executa o fluxo. */
 import { api, avisar, duracao, dialogo, esc, $, lembrar, plural, recado, tentar } from "./base.js";
 import { P, carregar } from "./projeto.js";
+import { sincronizar } from "./equipe/forma.js";
 
 export const S = { sit: {}, saidas: {}, velho: false, executando: null, treinos: {}, salvando: false, custo: {} };
 const base = () => `/projetos/${P.id}`;
@@ -23,6 +24,7 @@ function gravar() {
 export const garantir = () => (sujo || emVoo ? gravar() : Promise.resolve());
 /* ``so``: só lugar ou nome mudou, e nada precisa ser recalculado. */
 export function mudou(so = false) {
+  sincronizar();
   sujo = true; S.salvando = true;
   if (!so) { S.velho = Object.keys(S.saidas).length > 0; S.custo = {}; }
   clearTimeout(espera);
@@ -60,7 +62,7 @@ export async function abrirProjeto(id, executar = true) {
   if (P.id !== id) return;
   for (const c of P.capsulas()) if (S.sit[c.id]?.treino && !["concluído", "falhou", "cancelado"].includes(S.sit[c.id].treino.estado)) seguir(c.id);
   await acompanhar();
-  if (P.id === id && executar && P.nos.length && P.capsulas().every((c) => S.sit[c.id].uso || P.familia(c) === "agente")) await correr(true);
+  if (P.id === id && executar && P.nos.length && P.capsulas().every((c) => S.sit[c.id].uso || P.conversa(c))) await correr(true);
 }
 
 /* ---------------------------------------------------------------- estado de cada modelo em uma palavra */
@@ -69,6 +71,7 @@ export const treinando = (cap) => vivo(S.treinos[cap] || S.sit[cap]?.treino);
 export function selo(cap) {
   const s = S.sit[cap], t = S.treinos[cap] || s?.treino;
   if (!s) return ["", "…"];
+  if (P.familia(P.no(cap)) === "equipe") { const l = s.equipe?.avisos || []; return l.some((a) => a.grave) ? ["erro", "! Ajustar"] : l.length ? ["aviso", l.length === 1 ? "1 aviso" : `${l.length} avisos`] : ["bom", "✓ Pronta"]; }
   if (P.familia(P.no(cap)) === "agente") { const q = s.nucleo; return s.problemas.length ? ["erro", "! Ajustar"] : !q ? ["", "Só regras"] : !q.pronto ? ["aviso", "Falta treinar"] : q.faltam.length ? ["aviso", "Falta ensinar"] : ["bom", "✓ Pronto"]; }
   if (vivo(t)) return ["", { "na fila": "Na fila", preparando: "Preparando", pausando: "Pausando" }[t.estado] || "Aprendendo"];
   if (s.problemas.length || s.erro) return ["erro", "! Ajustar"];
@@ -184,7 +187,7 @@ export async function executar() {
   }
   await correr();
   await atualizar();
-  const n = Object.values(S.saidas).filter((e) => e.falta).length, pend = P.capsulas().filter((c) => { const s = S.sit[c.id]; return s?.uso && s.salva !== s.uso && P.familia(c) !== "agente"; });
+  const n = Object.values(S.saidas).filter((e) => e.falta).length, pend = P.capsulas().filter((c) => { const s = S.sit[c.id]; return s?.uso && s.salva !== s.uso && !P.conversa(c); });
   if (n) recado(`${plural(n, "bloco não terminou", "blocos não terminaram")}. O motivo está em cada um.`);
   else if (pend.length) recado(`${P.nomeDe(pend[0])} mudou, mas o fluxo usou a versão ${S.sit[pend[0].id].uso}, que você escolheu.`);
 }

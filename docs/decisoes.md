@@ -92,6 +92,35 @@ Atualizado em 2026-12-22.
 | D-84 | Os dois catálogos seguem o desenho de Dados públicos do Brasil, do Desata |
 | D-85 | Tudo da spec 007 entra na 0.2.2, por decisão de 2026-12-22 |
 | D-86 | Sem LLM, o agente entende datas do pedido (hoje, amanhã, sexta, dia 24, 24/12) e responde com a linha daquele dia. Em um bloco Calcular quantos, “quantos” é a quantidade calculada, e não o número de linhas. Data fora da tabela ou da previsão é dita como tal, sem trocar por outra |
+| D-87 | A 0.2.3 tem quatro specs: 008 (agente confiável), 009 (equipes), 010 (usar fora) e 011 (frameworks). Tudo na mesma versão, por decisão de 2026-12-22 |
+| D-88 | Os frameworks de agentes geram código e também rodam em um ambiente separado, baixado só quando pedido |
+| D-89 | Entram todos os frameworks possíveis e plausíveis. Cada um só aparece como pronto se passar nos testes da spec 011 |
+| D-90 | Importar projetos desses frameworks faz parte da 0.2.3 |
+| D-91 | SLM e LLM podem se misturar em uma equipe de agentes |
+| D-92 | Specs 008 a 011 aprovadas em 2026-12-22. Um framework que não passar nos testes fica fora da 0.2.3, com o motivo escrito |
+| D-93 | O custo de recusar pedidos fora do assunto é medido com pedidos escritos à mão, e não com frases de molde (CA-89) |
+| D-94 | Planos 008 a 011 aprovados. Os testes reais do instalador e do Ollama podem ser feitos no computador do autor |
+| D-95 | O Decisor é um comitê de três redes, guardado como uma versão só. As versões de uma rede continuam valendo |
+| D-96 | Uma versão nova do Decisor só entra em uso sozinha se não acertar menos que a atual nos mesmos pedidos |
+| D-97 | As datas dos exemplos partem do dia em que o projeto é criado, em semanas inteiras |
+| D-98 | Na equipe, os agentes continuam no canvas. A cápsula Equipe tem só o lugar de cada um, criado quando ele é ligado a ela. Assim, o mesmo agente serve a mais de uma equipe |
+| D-99 | A forma da equipe faz as ligações sozinha. No Grafo, quem desenha é a pessoa, e uma volta nasce com limite de 3 |
+| D-100 | O gostei e o não gostei de uma equipe vão para o agente que respondeu: é ele quem aprende |
+| D-101 | O fine-tuning vai para o Ollama já unido ao original | O Ollama 0.40 não aceita mais adaptadores. A união é feita em NumPy, sem baixar o PyTorch |
+| D-102 | O serviço local recusa todo pedido com `Origin`, até com a chave certa | Uma página da internet nunca fala com ele. Um site chama pelo servidor dele |
+| D-103 | Permissão pedida por quem está de fora vale para um pedido só, vence em dois minutos e ignora o “sempre” da conversa | Quem chama de fora não é a pessoa que autorizou |
+| D-104 | Agentes e equipes saem pelo serviço local, e não em arquivo | Eles usam peças da Arqueia. O caminho sem ela é a vista Código, da spec 011 |
+| D-105 | O projeto gerado chama os modelos da Arqueia por HTTP, e não por MCP | Serve igual aos doze frameworks, e nem todos falam MCP do mesmo jeito |
+| D-106 | Cada framework mora em um arquivo só, com a escrita e a leitura | Quando um deles mudar, muda um arquivo. Um teste confere |
+| D-107 | Em Rodar aqui, quem conta os passos é a Arqueia, por ficar entre o framework e o LLM | Os ganchos de cada framework mudam a cada versão. Assim, os doze são medidos do mesmo jeito |
+| D-108 | O projeto importado é lido em um processo separado, que não pode abrir rede, programas nem gravar arquivos | O código é só texto para a Arqueia. Mesmo um erro na leitura não o executaria |
+| D-109 | O projeto gerado leva o próprio desenho, com a impressão digital do código | Se o código não mudou, volta idêntico ao canvas, com tabelas e modelos treinados. Se mudou, vale o código |
+| D-110 | Código trazido de fora só roda depois de a pessoa o ler e ligar. A permissão vale para aquele texto exato e só neste computador | Um projeto recebido de alguém não chega com nada ligado |
+| D-111 | O PyYAML entra no programa, só com a leitura segura | O CrewAI e o Agent Spec usam YAML. Licença MIT |
+| D-112 | O Agent Spec é escrito sem a biblioteca oficial, e conferido com ela | A biblioteca traria muitas dependências ao pacote |
+| D-113 | No Ollama, cada resposta tem limite de 4.096 tokens, o raciocínio segue o ajuste do LLM, e o contexto sobe para 16.384 só quando o pedido não cabe | Um modelo pequeno se repetiu por mais de 15 mil tokens, e o contexto de fábrica recusou uma equipe |
+| D-114 | A previsão se apresenta ao LLM pelas datas, e não por quantos períodos à frente | O primeiro período pode não ser amanhã, e o LLM trocava os dias |
+| D-115 | No exemplo Clientes, aceita-se perder 2,8 pontos de acerto, e não os 2 da CA-89 | Os erros ditos com certeza caem de 4,7 para 1 em 96 pedidos. Decisão de 2026-12-22 |
 
 ## Hipóteses a validar
 

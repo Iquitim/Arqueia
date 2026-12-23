@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 from typing import Any
 
 from arqueia.agente import datas
@@ -59,6 +60,13 @@ def _sim_ou_nao(t: str, coluna: str, valores: list[str]) -> str | None:
     return None
 
 
+def _limite(t: str, c: str) -> dict[str, Any] | None:
+    for p in sorted(palavras(c), key=len, reverse=True):
+        if m := re.search(rf"\b{p}\w*\W+(acima de|abaixo de|maior que|menor que|mais de|menos de|=|igual a)\s*{_NUM}", t):
+            return {"coluna": c, "op": "=" if m[1] in ("=", "igual a") else ">" if m[1] in ("acima de", "maior que", "mais de") else "<", "valor": m[2]}
+    return None
+
+
 def _consulta(texto: str, f: Ferramenta) -> tuple[float, dict[str, Any]]:
     t, tab = simples(texto), f.dado
     filtros, usadas = [], set()
@@ -67,13 +75,9 @@ def _consulta(texto: str, f: Ferramenta) -> tuple[float, dict[str, Any]]:
         if dia and c == dia["coluna"]:
             continue
         if tab.tipos[c] == "numero":
-            for p in sorted(palavras(c), key=len, reverse=True):
-                m = re.search(rf"\b{p}\w*\W+(acima de|abaixo de|maior que|menor que|mais de|menos de|=|igual a)\s*{_NUM}", t)
-                if m:
-                    op = "=" if m[1] in ("=", "igual a") else ">" if m[1] in ("acima de", "maior que", "mais de") else "<"
-                    filtros.append({"coluna": c, "op": op, "valor": m[2]})
-                    usadas.add(c)
-                    break
+            if lim := _limite(t, c):
+                filtros.append(lim)
+                usadas.add(c)
             continue
         if (sn := _sim_ou_nao(t, c, tab.col[c].tolist())) and c not in usadas:
             filtros.append({"coluna": c, "op": "=", "valor": sn})
@@ -92,6 +96,8 @@ def _consulta(texto: str, f: Ferramenta) -> tuple[float, dict[str, Any]]:
         conta, cols = _quantidade(t, f, contas, cols, dia)
     elif conta == "contar" and cols and not filtros:  # “quantas pessoas” pede a coluna, e não o número de linhas
         conta = "listar" if not dia else "valor" if tab.col[dia["coluna"]].tolist().count(dia["valor"]) == 1 else "contar"
+    elif conta == "contar" and cols and not dia and _pede_a_coluna(t, tab, cols[0]):  # “quantas caixas no Norte” pede o valor
+        conta = "valor" if _linhas_com(tab, filtros) == 1 else "somar"
     if conta in ("somar", "media", "maior", "menor") and not cols:
         nums = [c for c in tab.nomes if tab.tipos[c] == "numero"]
         if len(nums) != 1:
@@ -105,6 +111,19 @@ def _consulta(texto: str, f: Ferramenta) -> tuple[float, dict[str, Any]]:
         a["coluna"] = cols[0]
     nota = 1.5 * len(filtros) + sinais + (0.5 if conta != "listar" else 0) + 0.5 * len(_colunas(texto, tab.nomes))
     return nota, a
+
+
+def _pede_a_coluna(t: str, tab: Any, c: str) -> bool:
+    """O nome da coluna vem logo depois de “quantos”. Uma coluna que só numera as linhas, como o código do pedido, não se soma."""
+    v = [float(x) for x in tab.col[c].tolist()]
+    numera = len(v) > 1 and all(b - a == 1 for a, b in pairwise(v))
+    return not numera and any(re.search(rf"\bquant[oa]s\s+(?:\w+\s+)?{re.escape(p)}", t) for p in palavras(c))
+
+
+def _linhas_com(tab: Any, filtros: list[dict[str, Any]]) -> int:
+    if any(f["op"] != "=" or tab.tipos[f["coluna"]] == "numero" for f in filtros):
+        return 0
+    return sum(all(simples(str(tab.col[f["coluna"]][i])) == simples(f["valor"]) for f in filtros) for i in range(tab.n))
 
 
 def _quantidade(t: str, f: Ferramenta, contas: list[str], cols: list[str], dia: Any) -> tuple[str, list[str]]:
@@ -151,6 +170,9 @@ def _pontuar(texto: str, f: Ferramenta) -> tuple[float, dict[str, Any]]:
         achou = [n for n in nomes if re.search(rf"(?<!\w){re.escape(simples(n))}(?!\w)", t)]
         relacao = bool({r for q in f.dado for r in palavras(q[1])} & palavras(texto))
         return base + (2.6 if achou else 0) + (1 if achou and relacao else 0), {"sobre": max(achou, key=len) if achou else texto}
+    if f.tipo == "colega":  # vale o que ele sabe usar, e também o que a ficha diz dele
+        sabe = max((_pontuar(texto, q)[0] for q in f.dado), default=0.0)
+        return base + max(0.8 * sabe, 0.6 * _semelhante(texto, [f.como])), {"pergunta": texto}
     if f.tipo == "comparar":
         return base + (4 if re.search(r"\b(compar\w*|melhor modelo|qual modelo)\b", t) else 0), {}
     return base + _semelhante(texto, [f.como]) * 0.6 + (2 if simples(f.extra.get("nome", "")) in t and f.extra.get("nome") else 0), _args_fora(texto, f)
@@ -204,6 +226,8 @@ def sugestoes(fs: list[Ferramenta]) -> list[str]:
             out.append(f"{f.rotulo}: " + " e ".join(f"{p['coluna']} {round(p['max'] * 0.8)}" for p in ps) if ps else f"Prever com {f.rotulo}")
         elif f.tipo == "serie":
             out.append(f"{f.rotulo} para 7 dias")
+        elif f.tipo == "colega":
+            out += sugestoes(f.dado)[:2]
         elif f.tipo == "guardar":
             out.append("Lembre que segunda é dia de inventário")
         elif f.tipo == "grafo" and f.dado:

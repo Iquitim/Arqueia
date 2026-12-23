@@ -67,7 +67,7 @@ def test_do_csv_ao_modelo_explicado(c):
     assert abs(conta["sai"][0] - caso["resposta"]) < 1e-3
     assert len(ver(o="mapa", x="tamanho", y="cor").json()["z"]) == 72
     assert c.post(f"{m}/testar").status_code == 200
-    z = c.get(f"{m}/versoes/1/exportar")
+    z = c.get(f"{m}/versoes/1/levar/python")
     assert z.status_code == 200 and "attachment" in z.headers["content-disposition"]
     assert ver(o="desenho", peca="nada").status_code == 422
     assert ver(qual="9", o="caso").status_code == 404

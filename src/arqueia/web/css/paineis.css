@@ -164,6 +164,8 @@ kbd { padding: 1px 6px; border: 1px solid var(--borda); border-radius: 5px; back
 .decisao .barras { max-width: 520px; padding: 6px 4px 4px; }
 .decisao .barra em, .gerados .barra em { min-width: 40px; }
 .passo-agente.duvida summary { color: var(--aviso); }
+.passo-agente.nao_sei summary { color: var(--texto-2); }
+.passo-agente.nao_sei { border-style: dashed; }
 .corrige summary { color: var(--texto-2); font-size: 12.5px; }
 .corrige .linha { margin-top: 6px; }
 .fala .linha { flex-wrap: wrap; }

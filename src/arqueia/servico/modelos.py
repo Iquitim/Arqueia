@@ -27,7 +27,7 @@ from arqueia.familias.texto import instrucoes as it
 from arqueia.familias.texto import modelo as mt
 from arqueia.familias.texto.pedacos import Dicionario
 from arqueia.familias.texto.treino import dividir_texto
-from arqueia.servico import leitura
+from arqueia.servico import equipes, leitura
 
 RAPIDAS = ("tabela", "serie")
 RITMO = 8e9  # pesos × contexto × lote por segundo, até haver uma medição deste computador
@@ -79,7 +79,8 @@ class Pronto:
         self.erros, self.antes = pesos.pop("erros"), pesos.pop("antes", None)
         if self.fam == "texto":
             m = self.modelo
-            self.rede = mt.ModeloTexto(m["pecas"], m["vocab"], m["contexto"], pesos={k[2:]: v for k, v in pesos.items()})
+            self.redes = [mt.ModeloTexto(m["pecas"], m["vocab"], m["contexto"], pesos=w) for w in mt.separar(pesos)]
+            self.rede = self.redes[0]  # a que o Explorar mostra; quem decide é o comitê inteiro
             self.dic = Dicionario.ler(m["dicionario"]) if m["dicionario"] else None
             self.midia, self.decisoes = m["midia"], m.get("decisoes")
             self.trava = threading.Lock()  # a ida guarda contas dentro da rede: um pedido por vez
@@ -221,7 +222,9 @@ class Modelos:
         por = mt.contar(pecas, vocab, contexto)
         total = sum(por.values())
         passo = max(0.002, total * contexto * c.params["lote"] / self.ritmo)
-        return {"pecas": por, "parametros": total, "vocabulario": vocab, "contexto": contexto, "segundos": round(1.15 * passo * c.params["passos"] + 2, 1), "memoria_mb": round(total * 4 * 5 / 1e6 + 120)}
+        redes = dc.COMITE if fonte.tipo == "decisoes" else 1
+        vezes = 2 * redes if redes > 1 else 1  # cada rede do comitê aprende duas vezes: para a prova e com tudo
+        return {"pecas": por, "parametros": total, "redes": redes, "vocabulario": vocab, "contexto": contexto, "segundos": round(1.15 * passo * c.params["passos"] * vezes + 2, 1), "memoria_mb": round(total * 4 * 5 / 1e6 + 120)}
 
     def dicionario(self, pid: str, fonte: No, tok: dict[str, Any]) -> Dicionario:
         """O vocabulário que o treino montaria com estes dados."""
@@ -275,7 +278,7 @@ class Modelos:
         partida = None
         if base := self._base(pid, c):
             partida = self.pontos / f"{pid}-{cap}-base.npz"
-            aq.gravar(partida, aq.empacotar({**{f"w/{k}": v for k, v in base.rede.w.items()}, "modelo": np.array(json.dumps({k: base.modelo.get(k) for k in ("pecas", "vocab", "contexto", "dicionario", "midia", "decisoes")}))}))
+            aq.gravar(partida, aq.empacotar({**mt.juntar(base.redes), "modelo": np.array(json.dumps({k: base.modelo.get(k) for k in ("pecas", "vocab", "contexto", "dicionario", "midia", "decisoes")}))}))
         cfg = {"base": str(partida) if partida else None,
             "arquivo": str(self.dep.dado(pid, fonte.params["arquivo"])), "fonte": fonte.tipo, "pedacos": pecas[0]["params"], "pecas": pecas, "params": c.params, "separador": fonte.params.get("separador", ""),
             "assinatura": ficha["assinatura"], "ponto": str(ponto), "saida": str(self.pontos / f"{pid}-{cap}-pronto.npz"),
@@ -331,6 +334,11 @@ class Modelos:
                 continue
             q: dict[str, Any] = {"familia": fam, "problemas": g.problemas(c.id)}
             out[c.id] = q
+            if fam in ("agente", "equipe"):
+                q["equipe"] = equipes.situacao(g, c.id, usos)
+            if fam == "equipe":
+                q["problemas"] = [{"no": a["no"], "texto": a["texto"]} for a in q["equipe"]["avisos"] if a["grave"]]
+                continue
             if fam == "agente":
                 q["nucleo"] = self._nucleo(pid, g, c.id, usos)
                 continue

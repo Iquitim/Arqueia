@@ -44,10 +44,18 @@ def _formas(pecas: list[dict[str, Any]], vocab: int, contexto: int) -> dict[str,
     return f
 
 
+def com_vies(saida: dict[str, Any]) -> bool:
+    """Os modelos de antes da 0.2.3 não dizem, e sempre têm o viés na saída."""
+    return bool(saida["params"].get("vies", True))
+
+
 def contar(pecas: list[dict[str, Any]], vocab: int, contexto: int) -> dict[str, int]:
     """Pesos por peça, sem criar o modelo."""
     out: dict[str, int] = {}
+    sem = {f"{p['id']}.vies" for p in pecas if p["tipo"] == "proxima" and not com_vies(p)}
     for k, forma in _formas(pecas, vocab, contexto).items():
+        if k in sem:  # fica no arquivo, sempre em zero
+            continue
         i = k.split(".", 1)[0]
         out[i] = out.get(i, 0) + int(np.prod(forma))
     return out
@@ -60,8 +68,26 @@ def herdar(base: dict[str, Any], pesos: dict[str, np.ndarray], pecas: list[dict[
         nomes = {a["id"]: b["id"] for a, b in zip(base["pecas"], pecas, strict=True)}
         novo = {f"{nomes[k.split('.', 1)[0]]}.{k.split('.', 1)[1]}": pesos[k] for k in de}
         if {k: v.shape for k, v in novo.items()} == _formas(pecas, vocab, contexto):
+            for p in pecas:
+                if p["tipo"] == "proxima" and not com_vies(p):
+                    novo[f"{p['id']}.vies"] = np.zeros_like(novo[f"{p['id']}.vies"])
             return novo
     raise ErroArqueia("Fine-tuning continua os mesmos pesos, então as peças precisam ser iguais às do modelo de partida. Use o desenho dele ou treine do zero.")
+
+
+def juntar(redes: list[ModeloTexto]) -> dict[str, np.ndarray]:
+    """Os pesos de uma ou mais redes de mesmo desenho, em um arquivo só: ``w/``, ``w2/``, ``w3/``…"""
+    return {f"w{i or ''}/{k}": v for i, q in zip([0, *range(2, len(redes) + 1)], redes, strict=True) for k, v in q.w.items()}
+
+
+def separar(pesos: dict[str, np.ndarray]) -> list[dict[str, np.ndarray]]:
+    """O contrário de ``juntar``. Os arquivos antigos têm uma rede só."""
+    out: dict[int, dict[str, np.ndarray]] = {}
+    for k, v in pesos.items():
+        antes, _, nome = k.partition("/")
+        if nome and antes[0] == "w" and (antes == "w" or antes[1:].isdigit()):
+            out.setdefault(int(antes[1:] or 1), {})[nome] = v
+    return [out[i] for i in sorted(out)]
 
 
 class ModeloTexto:
@@ -134,7 +160,7 @@ class ModeloTexto:
 
     @property
     def parametros(self) -> int:
-        return int(sum(v.size for v in self.w.values()))
+        return sum(contar(self.pecas, self.vocab, self.contexto).values())
 
     # ------------------------------------------------------------ ida
     def ida(self, ids: np.ndarray, fora: frozenset[str] = frozenset(), ver: dict[str, dict[str, Any]] | None = None) -> np.ndarray:
@@ -228,7 +254,8 @@ class ModeloTexto:
             self._soma(f"{self.emb['id']}.tabela", gs.T)
         else:
             self._soma(f"{self.fim['id']}.saida", gs)
-        self._soma(f"{self.fim['id']}.vies", plano.sum(0))
+        if com_vies(self.fim):
+            self._soma(f"{self.fim['id']}.vies", plano.sum(0))
         manda(self.fim["de"][0], dz @ self.tabela_saida().T)
         for p in reversed(self.pecas):
             i, t = p["id"], p["tipo"]

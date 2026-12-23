@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from arqueia.agente import exemplos
+from arqueia.agente import exemplos, troca
 from arqueia.api.comum import Lab, baixar
 from arqueia.dominio.tabela import Tabela
 from arqueia.servico import entrada
@@ -29,6 +29,20 @@ class Decisao(BaseModel):
 class Escolha(BaseModel):
     i: int
     usar: str = Field(max_length=200)
+
+
+class Refazer(BaseModel):
+    passo: int = Field(ge=0)
+
+
+class Caso(BaseModel):
+    pedido: str = Field(min_length=1, max_length=2000)
+    esperado: str = Field(min_length=1, max_length=500)
+
+
+class Prova(BaseModel):
+    casos: list[Caso] = Field(min_length=1, max_length=30)
+    contra: str = Field(default="", max_length=40)
 
 
 class Exemplos(BaseModel):
@@ -62,6 +76,35 @@ def escolher(lab: Lab, pid: str, cap: str, e: Escolha) -> dict[str, Any]:
     return {"avaliou": lab.agente.escolher(pid, lab.grafo(pid), cap, e.i, e.usar)}
 
 
+@rotas.get("/linha")
+def linha(lab: Lab, pid: str, cap: str, desde: int = 0) -> dict[str, Any]:
+    l = lab.agente.linha(pid, cap)
+    return {"v": l.v, "passos": l.ver(desde)}
+
+
+@rotas.post("/refazer")
+def refazer(lab: Lab, pid: str, cap: str, r: Refazer) -> dict[str, bool]:
+    lab.agente.refazer(pid, lab.grafo(pid), cap, r.passo)
+    return {"ok": True}
+
+
+@rotas.get("/prova")
+def ver_prova(lab: Lab, pid: str, cap: str) -> dict[str, Any]:
+    return lab.agente.provas.ver(pid, lab.grafo(pid), cap)
+
+
+@rotas.post("/prova")
+def provar(lab: Lab, pid: str, cap: str, p: Prova) -> dict[str, bool]:
+    lab.agente.provas.comecar(pid, lab.grafo(pid), cap, [(c.pedido, c.esperado) for c in p.casos], p.contra)
+    return {"ok": True}
+
+
+@rotas.delete("/prova")
+def parar_prova(lab: Lab, pid: str, cap: str) -> dict[str, bool]:
+    lab.agente.provas.parar(pid, cap)
+    return {"ok": True}
+
+
 class Avaliacao(BaseModel):
     """``gostou`` vazio desfaz. Tudo além dele é opcional."""
 
@@ -70,6 +113,12 @@ class Avaliacao(BaseModel):
     certo_bloco: str | None = Field(default=None, max_length=200)
     certo_valor: str | None = Field(default=None, max_length=500)
     certa_resposta: str | None = Field(default=None, max_length=4000)
+
+
+@rotas.post("/passo/{i}/avaliar")
+def avaliar_passo(lab: Lab, pid: str, cap: str, i: int, a: Avaliacao) -> dict[str, Any]:
+    x = None if a.gostou is None else a.model_dump(exclude_none=True)
+    return {"avaliou": lab.agente.avaliar_passo(pid, lab.grafo(pid), cap, i, x)}
 
 
 class Quais(BaseModel):
@@ -114,6 +163,16 @@ def devolver_avaliacoes(lab: Lab, pid: str, cap: str, v: Volta) -> dict[str, boo
 @rotas.post("/avaliacoes/levar")
 def levar_avaliacoes(lab: Lab, pid: str, cap: str, q: Quais) -> dict[str, Any]:
     return lab.agente.levar(pid, lab.grafo(pid), cap, q.ids)
+
+
+class Nova(BaseModel):
+    n: int = Field(ge=1)
+
+
+@rotas.post("/avaliacoes/trocar")
+def trocar(lab: Lab, pid: str, cap: str, v: Nova) -> dict[str, Any]:
+    """A versão recém-treinada só entra em uso se não for pior que a atual na mesma prova."""
+    return troca.trocar(lab.modelos, lab.avaliacoes, pid, lab.grafo(pid), cap, v.n)
 
 
 @rotas.get("/avaliacoes/csv")

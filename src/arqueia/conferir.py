@@ -19,6 +19,33 @@ def _motor_aberto() -> bool:
     return r.returncode == 0 and all(p.is_file() for p in (complemento.RECEITAS / "treinar.py", complemento.RECEITAS / "placa.txt", motor.pasta_do_motor() / "conversor/convert_lora_to_gguf.py"))
 
 
+def _usar_fora(c: Any) -> dict[str, bool]:
+    """O ONNX é montado e conferido, e o serviço local atende em outra porta, só com a chave."""
+    import httpx
+
+    pid = c.post("/api/projetos", json={"exemplo": "metodos"}).raise_for_status().json()["id"]
+    o = c.get(f"/api/servico/projeto/{pid}").raise_for_status().json()[0]
+    zip_onnx = c.get(f"/api/projetos/{pid}/modelos/{o['no']}/versoes/1/levar/onnx")
+    c.put("/api/servico/escolhas", json={"escolhas": [{"pid": pid, "no": o["no"]}]}).raise_for_status()
+    s = c.post("/api/servico/ligar").raise_for_status().json()
+    url, chave = f"{s['base']}/modelos/{s['oferece'][0]['nome']}", {"authorization": f"Bearer {s['chave']}"}
+    r = httpx.post(url, json=o["exemplo"], headers=chave, trust_env=False)
+    sem = httpx.post(url, json=o["exemplo"], trust_env=False).status_code
+    c.post("/api/servico/desligar").raise_for_status()
+    return {"onnx": zip_onnx.status_code == 200, "servico": r.status_code == 200 and "resposta" in r.json(), "sem_chave_recusa": sem == 401}
+
+
+def _frameworks(c: Any) -> dict[str, bool]:
+    """Os doze escrevem o projeto, e um deles volta para o canvas pela leitura separada."""
+    pid = c.post("/api/projetos", json={"exemplo": "retencao"}).raise_for_status().json()["id"]
+    cap = next(n["id"] for n in c.get(f"/api/projetos/{pid}").json()["nos"] if n["tipo"] == "cap_equipe")
+    zips = {f["id"]: c.get(f"/api/projetos/{pid}/codigo/{cap}/{f['id']}/zip") for f in c.get("/api/frameworks").raise_for_status().json()}
+    fonte = 'from crewai import Agent, Crew, Task\na = Agent(role="Um", goal="g", backstory="b")\nt = Task(description="d", expected_output="e", agent=a)\nk = Crew(agents=[a], tasks=[t])\n'
+    lidos = [c.post("/api/frameworks/importar", files={"arquivos": (n, x)}, data={"caminhos": n}) for n, x in (("p.zip", zips["langgraph"].content), ("a.py", fonte.encode()))]
+    volta = c.post(f"/api/frameworks/importar/{lidos[0].json().get('id')}", json={})
+    return {"gerar": len(zips) == 12 and all(r.status_code == 200 for r in zips.values()), "importar": [len(r.json().get("agentes", [])) for r in lidos] == [3, 1], "criar": volta.status_code == 200}
+
+
 def _provar(pasta: Path) -> dict[str, Any]:
     from arqueia.config import Pastas
     from arqueia.exemplos.galeria import EXEMPLOS
@@ -55,9 +82,11 @@ def _provar(pasta: Path) -> dict[str, Any]:
                 break
             time.sleep(0.1)
         out["treino"] = [v["estado"], v.get("mensagem", ""), round(v["segundos"], 1)]
-        out["exportar_bytes"] = len(c.get(f"/api/projetos/{licao}/modelos/{cap['id']}/versoes/1/exportar").raise_for_status().content)
+        out["fora"] = _usar_fora(c)
+        out["frameworks"] = _frameworks(c)
+        out["exportar_bytes"] = len(c.get(f"/api/projetos/{licao}/modelos/{cap['id']}/versoes/1/levar/python").raise_for_status().content)
     motor.descer()
-    out["ok"] = out["pagina"] and out["sem_chave_recusa"] and out["motor_aberto"] and min(out["catalogos"]) > 10 and all(out["exemplos"].values()) and out["treino"][0] == "concluído" and out["exportar_bytes"] > 1000
+    out["ok"] = out["pagina"] and out["sem_chave_recusa"] and out["motor_aberto"] and min(out["catalogos"]) > 10 and all(out["exemplos"].values()) and out["treino"][0] == "concluído" and out["exportar_bytes"] > 1000 and all(out["fora"].values()) and all(out["frameworks"].values())
     return out
 
 

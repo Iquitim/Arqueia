@@ -19,5 +19,6 @@ export const icones = {
   novo: "M6 3h8l5 5v13H6zM14 3v5h5", seta: "M9 5l7 7-7 7", anterior: "M15 5l-7 7 7 7", fechar: "M6 6l12 12M18 6L6 18", dentro: "M12 5C6 5 3 12 3 12s3 7 9 7 9-7 9-7-3-7-9-7M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6", arrumar: "M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z",
   abre: "M6 15l6-6 6 6", desce: "M6 9l6 6 6-6", pega: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01", baixar: "M12 4v11M7 11l5 5 5-5M5 20h14", subir: "M12 16V5M7 9l5-5 5 5M5 20h14", lixo: "M5 7h14M10 4h4M7 7l1 13h8l1-13M10 11v5M14 11v5", copiar: "M9 9h11v11H9zM5 15H4V4h11v1",
   gostei: "M7 11v9H4v-9zM7 11l4-8c2 0 3 1 3 3l-1 4h6c1 0 2 1 2 2l-2 7c0 1-1 1-2 1H7", naogostei: "M7 13V4H4v9zM7 13l4 8c2 0 3-1 3-3l-1-4h6c1 0 2-1 2-2l-2-7c0-1-1-1-2-1H7",
+  fora: "M13 4h7v7M20 4l-9 9M18 14v6H4V6h6",
   certo: "M5 12l5 5 9-10", aviso: "M12 4l9 16H3zM12 10v4M12 17h.01", pasta: "M3 6h6l2 3h10v10H3z", painel_e: "M4 5h16v14H4zM9 5v14", painel_d: "M4 5h16v14H4zM15 5v14", painel_b: "M4 5h16v14H4zM4 14h16", janela: "M4 5h16v14H4zM4 9h16", som: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6",
 };

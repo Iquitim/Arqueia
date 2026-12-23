@@ -14,8 +14,11 @@ PODE = {
     "execucao": {"execucao", "familias", "armazenamento", "dominio"},
     "exportar": {"exportar", "familias", "armazenamento", "dominio"},
     "abertos": {"abertos", "familias", "armazenamento", "dominio", "config"},
-    "servico": {"servico", "abertos", "agente", "execucao", "decisao", "familias", "armazenamento", "dominio", "config"},
-    "agente": {"agente", "servico", "familias", "armazenamento", "dominio"},
+    "equipe": {"equipe", "armazenamento", "dominio"},
+    "servico": {"servico", "exportar", "equipe", "abertos", "agente", "execucao", "decisao", "familias", "armazenamento", "dominio", "config"},
+    "servir": {"servir", "servico", "exportar", "agente", "familias", "armazenamento", "dominio"},
+    "agente": {"agente", "equipe", "servico", "familias", "armazenamento", "dominio"},
+    "frameworks": {"frameworks", "servico", "equipe", "agente", "exportar", "abertos", "familias", "armazenamento", "dominio"},
     "exemplos": {"exemplos", "servico", "familias", "armazenamento", "dominio"},
 }
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -33,6 +34,7 @@ class Laboratorio:
         self.pedidos: list[Path] = []  # arquivos que o Windows pediu para abrir
         self.aberto: str | None = None
         self.abas: list[str] = []  # os projetos abertos na tela, para perguntar por todos ao fechar
+        self.ao_fechar: list[Callable[[], None]] = []
         self.dep = Deposito(pastas.projetos)
         self.modelos = Modelos(self.dep, pastas.pontos)
         self.abertos, self.dados_abertos = Abertos(pastas), Dados()
@@ -57,6 +59,8 @@ class Laboratorio:
         self.dep.excluir(pid)
 
     def fechar(self) -> None:
+        for f in self.ao_fechar:
+            f()
         self.modelos.fila.fechar()
         self.ajustes.fechar()
         self.abertos.fechar()

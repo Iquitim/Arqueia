@@ -1,6 +1,8 @@
 """Usa uma previsão exportada da Arqueia. Depende do NumPy e, se o modelo usar a LEBRE, do pacote lebre.
 
-    python usar.py 7            prevê os próximos 7 períodos
+No terminal:      python usar.py 7            os próximos 7 períodos
+No seu programa:  from usar import proximos
+                  proximos(7)
 """
 
 import sys
@@ -11,6 +13,13 @@ from metodos import futuro
 from prever import carregar
 
 modelo, estados = carregar(Path(__file__).parent)
-quantos = int(sys.argv[1]) if len(sys.argv) > 1 else modelo["horizonte"]
-for v in futuro(modelo["pecas"], np.array(modelo["y"]), estados, quantos, modelo.get("x")):
-    print(round(float(v), 4))
+
+
+def proximos(quantos=None):
+    """Os valores previstos para os períodos que vêm depois do último que o modelo conhece."""
+    return [float(v) for v in futuro(modelo["pecas"], np.array(modelo["y"]), estados, quantos or modelo["horizonte"], modelo.get("x"))]
+
+
+if __name__ == "__main__":
+    for v in proximos(int(sys.argv[1]) if len(sys.argv) > 1 else None):
+        print(round(v, 4))

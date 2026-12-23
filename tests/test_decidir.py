@@ -19,8 +19,9 @@ from arqueia.exemplos import galeria
 from arqueia.exportar.pacote import montar
 from arqueia.familias.texto import decidir as dc
 from arqueia.familias.texto import treino as tr
-from arqueia.familias.texto.modelo import ModeloTexto, herdar
+from arqueia.familias.texto.modelo import ModeloTexto, herdar, juntar
 from arqueia.servico.avaliacoes import acrescentar
+from arqueia.servico.modelos import Pronto
 from test_agente import central, falar  # noqa: F401 (central é uma preparação do pytest)
 
 # Escritas depois de o modelo estar pronto, e não usadas para ajustá-lo.
@@ -44,7 +45,7 @@ def decisor(lab, pid):
 
 def test_decide_pedidos_que_nunca_viu(lab, central):  # noqa: F811
     _, m = decisor(lab, central[0])
-    certos = sum(dc.chances(m.rede, m.dic, m.decisoes, p)["opcoes"][0][0] == r for p, r in NOVAS)
+    certos = sum(dc.chances(m.redes, m.dic, m.decisoes, p)["opcoes"][0][0] == r for p, r in NOVAS)
     assert certos >= 21, certos
 
 
@@ -118,7 +119,7 @@ def test_exemplos_se_completam_sem_perder_o_que_havia(lab, central):  # noqa: F8
     t, avisos = exemplos.para_agente(pid, g, cap, lab.fluxo, minha)
     ls = dc.linhas(t)
     assert not avisos and ls[0][0] == "minha frase" and sum(l[1] == "Rota do dia" for l in ls) == 1
-    assert {l[1] for l in ls} == {*g.opcoes(cap), dc.CONVERSAR}
+    assert {l[1] for l in ls} == {*g.opcoes(cap), *dc.SEM_BLOCO}
     next(n for n in g.nos if n.nome == "Rota do dia").nome = "Caminho"
     lab.dep.gravar_grafo(pid, g)
     assert lab.modelos.situacao(pid, lab.grafo(pid))[cap]["nucleo"]["faltam"] == ["Caminho"]
@@ -141,8 +142,40 @@ def test_exportado_decide_igual(lab, central, tmp_path):  # noqa: F811
     z.write_bytes(montar(m.ficha, lab.dep.pesos(pid, n.id, m.ficha["n"])))
     zipfile.ZipFile(z).extractall(tmp_path)
     s = subprocess.run([sys.executable, "escrever.py", "Quais vão atrasar?"], cwd=tmp_path, capture_output=True, encoding="cp1252" if sys.platform == "win32" else "utf-8", check=True).stdout
-    o = dc.chances(m.rede, m.dic, m.decisoes, "Quais vão atrasar?")["opcoes"][0]
+    o = dc.chances(m.redes, m.dic, m.decisoes, "Quais vão atrasar?")["opcoes"][0]
     assert re.match(rf"\s*{100 * o[1]:.1f}%  {re.escape(o[0])}", s), s
+
+
+def test_comite_decide_pela_media_e_uma_rede_so_continua_valendo(lab, central):  # noqa: F811
+    _, m = decisor(lab, central[0])
+    assert len(m.redes) == dc.COMITE == m.decisoes["comite"]
+    um = [dict(map(tuple, dc.chances(q, m.dic, m.decisoes, "qual a ordem das visitas")["opcoes"])) for q in m.redes]
+    juntas = dict(map(tuple, dc.chances(m.redes, m.dic, m.decisoes, "qual a ordem das visitas")["opcoes"]))
+    assert all(juntas[r] == pytest.approx(np.mean([u[r] for u in um]), abs=2e-4) for r in juntas)
+    pesos = {**juntar(m.redes[:1]), "erros": m.erros}  # como nas versões feitas antes da 0.2.3
+    velho = Pronto({**m.ficha, "modelo": {**m.modelo, "decisoes": {k: v for k, v in m.decisoes.items() if k in ("rotulos", "sep", "exemplos")}}}, pesos)
+    assert len(velho.redes) == 1 and dict(map(tuple, dc.chances(velho.redes, velho.dic, velho.decisoes, "qual a ordem das visitas")["opcoes"])) == um[0]
+    assert "visit" in dc.conhecidas(velho.dic, velho.decisoes)
+
+
+def test_treina_pausa_e_continua_o_comite(lab, central):  # noqa: F811
+    pid = central[0]
+    n, _ = decisor(lab, pid)
+    g = lab.grafo(pid)
+    g.no(n.id).params.update(passos=100, semente=5)
+    lab.dep.gravar_grafo(pid, g)
+    ass = g.assinatura(n.id)
+    lab.modelos.treinar(pid, g, n.id)
+    fim = time.monotonic() + 60
+    while (e := lab.modelos.andamento(pid, n.id, ass, 0))["passo"] < 60:
+        assert time.monotonic() < fim and e["estado"] != "falhou", e
+        time.sleep(0.01)
+    lab.modelos.parar(pid, n.id, False)
+    while (e := lab.modelos.andamento(pid, n.id, ass, 0))["estado"] == "pausando":
+        time.sleep(0.05)
+    assert e["estado"] == "pausado"
+    m, _ = _treinar(lab, pid, n.id)
+    assert len(m.redes) == dc.COMITE and not np.allclose(m.redes[0].w[f"{m.rede.emb['id']}.tabela"], m.redes[1].w[f"{m.rede.emb['id']}.tabela"])
 
 
 # ---------------------------------------------------------------- projetos antigos

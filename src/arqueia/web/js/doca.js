@@ -1,5 +1,5 @@
 /* Painel de resultados. Sem nada escolhido, fala do projeto inteiro. Com um bloco escolhido, só do que faz sentido para ele. */
-import { $, $$, api, baixar, confirmar, duracao, esc, ic, num, quando, recado, tentar } from "./base.js";
+import { $, $$, api, confirmar, duracao, esc, ic, num, quando, recado, tentar } from "./base.js";
 import { P } from "./projeto.js";
 import { S, atual, atualizar, doModelo, garantir, mudou, parar, rapido, treinando, usar } from "./estado.js";
 import { curvaTreino, veredito } from "./graficos.js";
@@ -10,22 +10,25 @@ import { E } from "./preferencias.js";
 import { avaliarHtml, comFoco, envelhecer as velhaAvaliacao, guardouHtml, ligarAvaliar, painel as avaliacoes } from "./avaliacoes.js";
 import { quadro } from "./resultado.js";
 import { A, C } from "./canvas.js";
+import * as L from "./equipe/linha.js";
+import { painel as prova } from "./equipe/prova.js";
+import * as V from "./equipe/vivo.js";
 
-const NOMES = { resultado: "Resultado", conversa: "Conversa", avaliacoes: "Avaliações", treino: "Treino", versoes: "Versões", dados: "Dados", gerar: "Gerar", desempenho: "Desempenho" };
+const NOMES = { resultado: "Resultado", conversa: "Conversa", avaliacoes: "Avaliações", treino: "Treino", versoes: "Versões", dados: "Dados", gerar: "Gerar", desempenho: "Desempenho", linha: "Linha do tempo", prova: "Prova" };
 /* ``geral``: o bloco escolhido quando uma ação, como Executar, pediu a visão do projeto. ``lembra``: a última aba de cada tipo de bloco. */
 const st = { cap: null, ag: null, geral: null, lembra: {} };
 let el;
 const corpo = () => $(".d-corpo", el);
-const ehSlm = (c) => P.familia(c) === "texto", aprende = (c) => P.familia(c) !== "agente";
+const ehSlm = (c) => P.familia(c) === "texto", aprende = (c) => !P.conversa(c), emEquipe = (n) => n?.tipo === "cap_equipe" || !!S.sit[n?.id]?.equipe;
 
 /* ---------------------------------------------------------------- de quem o painel fala */
 /* Uma peça vale pelo modelo ou agente em que está. */
 /* Um LLM vale pelo agente de que é o núcleo. Solto, não tem o que mostrar. */
 function foco() { const n = P.sel && P.sel !== st.geral ? P.no(P.sel) : null; if (n?.tipo === "llm") return P.fios.filter((f) => f.de === n.id).map((f) => P.no(f.para)).find((q) => P.familia(q) === "agente") || null; return n?.pai ? P.no(n.pai) : n || null; }
-function tipoDe(n) { if (!n) return "geral"; const f = P.familia(n); return f === "texto" ? "slm" : f === "agente" ? "agente" : f ? "modelo" : P.comSaida(n) ? "bloco" : "dados"; }
+function tipoDe(n) { if (!n) return "geral"; const f = P.familia(n); return f === "texto" ? "slm" : P.conversa(n) ? f : f ? "modelo" : P.comSaida(n) ? "bloco" : "dados"; }
 function abas(n = foco()) {
   const cs = P.capsulas();
-  return { geral: () => ["resultado", cs.some((c) => !aprende(c)) && "conversa", cs.some(ehSlm) && "treino", cs.some(aprende) && "versoes"].filter(Boolean), dados: () => ["dados"], slm: () => ["gerar", "treino", "versoes"], modelo: () => ["desempenho", "versoes"], agente: () => ["conversa", "avaliacoes"], bloco: () => ["resultado"] }[tipoDe(n)]();
+  return { geral: () => ["resultado", cs.some((c) => !aprende(c)) && "conversa", cs.some(ehSlm) && "treino", cs.some(aprende) && "versoes"].filter(Boolean), dados: () => ["dados"], slm: () => ["gerar", "treino", "versoes"], modelo: () => ["desempenho", "versoes"], agente: () => ["conversa", "avaliacoes", ...(emEquipe(n) ? ["linha", "prova"] : [])], equipe: () => ["conversa", "linha", "prova"], bloco: () => ["resultado"] }[tipoDe(n)]();
 }
 export function aba() { const n = foco(), t = tipoDe(n), l = abas(n), q = st.lembra[t]; return l.includes(q) ? q : t === "slm" && (treinando(n.id) || !atual(n.id)) ? "treino" : l[0]; }
 const chave = () => `${P.id}/${foco()?.id || ""}/${aba()}`;
@@ -38,7 +41,7 @@ const nomeModelo = (n, serve) => escolhaDeModelo(n, foco() ? [] : P.capsulas().f
 
 /* ---------------------------------------------------------------- conversa */
 const cv = {};
-const agente = () => { const n = foco(), c = n?.tipo === "cap_agente" ? n : null; if (c) st.ag = c.id; if (!P.no(st.ag)) st.ag = P.capsulas().find((q) => q.tipo === "cap_agente")?.id || null; return st.ag && P.no(st.ag); };
+const agente = () => { const n = foco(), c = n && P.conversa(n) ? n : null; if (c) st.ag = c.id; if (!P.no(st.ag)) st.ag = (P.capsulas().find((q) => q.tipo === "cap_equipe") || P.capsulas().find(P.conversa))?.id || null; return st.ag && P.no(st.ag); };
 const conversaDe = (id) => (cv[`${P.id}/${id}`] ||= { itens: [], estado: "livre", pedido: null, sugestoes: null, avisos: [], lida: false });
 const doAgente = (id) => `/projetos/${P.id}/agente/${id}`;
 /* Um LLM costuma marcar negrito, título e código. O texto é escapado antes, e só essas três marcas viram HTML. */
@@ -68,33 +71,42 @@ function item(i, livre, cap, itens) {
   if (i.quem === "eu") return `<div class="fala eu">${esc(i.texto)}</div>`;
   if (i.quem === "decisao") return decisaoHtml(i);
   if (i.quem === "guardou") return guardouHtml(cap, i, itens);
-  if (i.quem === "ele") return `<div class="fala ele">${i.pensou ? `<details class="pensou"><summary>Raciocínio</summary><p>${esc(i.pensou)}</p></details>` : ""}${texto(i.texto)}${i.fonte ? `<small>Fonte: ${esc(i.fonte)}</small>` : ""}${tokensHtml(i)}${avaliarHtml(cap, i)}${escolhasHtml(i, livre)}</div>`;
+  if (i.quem === "equipe") return L.resumoHtml(cap, i);
+  if (i.quem === "ele") return `<div class="fala ele">${i.equipe?.nome ? `<small class="fala-de">${esc(i.equipe.nome)}</small>` : ""}${i.pensou ? `<details class="pensou"><summary>Raciocínio</summary><p>${esc(i.pensou)}</p></details>` : ""}${texto(i.texto)}${i.fonte ? `<small>Fonte: ${esc(i.fonte)}</small>` : ""}${L.semFonteHtml(i.equipe?.sem_fonte)}${tokensHtml(i)}${avaliarHtml(cap, i)}${escolhasHtml(i, livre)}</div>`;
   const n = i.no && P.no(i.no), det = [i.com && Object.keys(i.com).length ? `Mandou: ${esc(JSON.stringify(i.com, null, 1))}` : "", i.voltou ? `Voltou: ${esc(i.voltou)}` : ""].filter(Boolean).join("\n");
   return `<details class="passo-agente${i.erro ? " ruim" : ""}"><summary>${ic(i.negado ? "fechar" : i.erro ? "aviso" : n ? P.bloco(n).icone : "ferramenta")}<b>${esc(n ? P.nomeDe(n) : i.ferramenta || "Passo")}</b><span>${esc(i.texto || i.ferramenta || "")}</span>${i.fora ? '<em class="selo">de fora</em>' : ""}</summary>${det ? `<pre>${det}</pre>` : ""}</details>`;
 }
-const permissao = (p) => `<div class="permissao" role="alertdialog" aria-label="Pedido de permissão"><b>${esc(p.titulo)}</b><small>Para onde vai: <code>${esc(p.para)}</code></small>${p.dado ? `<pre>${esc(typeof p.dado === "string" ? p.dado : JSON.stringify(p.dado, null, 1))}</pre>` : ""}<div class="linha"><button class="botao principal" data-dec="uma">Permitir uma vez</button>${p.o_que === "abrir" ? '<button class="botao" data-dec="sempre">Sempre neste computador</button>' : ""}<button class="botao" data-dec="nao">Não permitir</button></div></div>`;
+const permissao = (p) => `<div class="permissao" role="alertdialog" aria-label="Pedido de permissão"><b>${esc(p.titulo)}</b>${p.agente ? `<small>Quem pede: <b>${esc(p.agente)}</b>. A permissão vale só para ele.</small>` : ""}<small>Para onde vai: <code>${esc(p.para)}</code></small>${p.dado ? `<pre>${esc(typeof p.dado === "string" ? p.dado : JSON.stringify(p.dado, null, 1))}</pre>` : ""}<div class="linha"><button class="botao principal" data-dec="uma">Permitir uma vez</button>${p.o_que === "abrir" ? '<button class="botao" data-dec="sempre">Sempre neste computador</button>' : ""}<button class="botao" data-dec="nao">Não permitir</button></div></div>`;
 function pintarFalas() {
   const a = agente(), f = $("#falas", el);
   if (!a || !f) return;
   const c = conversaDe(a.id), perto = f.scrollHeight - f.scrollTop - f.clientHeight < 60, abertos = $$("details", f).map((d) => d.open), rolado = f.scrollTop;
-  comFoco(f, () => { f.innerHTML = (c.itens.map((i) => item(i, c.estado === "livre", a.id, c.itens)).join("") || `<p class="sec">Pergunte algo a <b>${esc(P.nomeDe(a))}</b>. Ele só alcança o que está ligado a ele.</p>`) + (c.pedido ? permissao(c.pedido) : c.estado === "pensando" ? '<p class="pensando" aria-label="Pensando"><i></i><i></i><i></i></p>' : "") + somaTokens(c.itens); });
+  comFoco(f, () => { f.innerHTML = (c.itens.map((i) => item(i, c.estado === "livre", a.id, c.itens)).join("") || `<p class="sec">${a.tipo === "cap_equipe" ? `Fale com <b>${esc(P.nomeDe(a))}</b>. Cada agente só alcança o que está ligado a ele.` : `Pergunte algo a <b>${esc(P.nomeDe(a))}</b>. Ele só alcança o que está ligado a ele.`}</p>`) + (c.pedido ? permissao(c.pedido) : c.estado === "pensando" ? '<p class="pensando" aria-label="Pensando"><i></i><i></i><i></i></p>' : "") + somaTokens(c.itens); });
   $$("details", f).forEach((d, i) => { if (i in abertos) d.open = abertos[i]; });
   /* Uma resposta mais alta que o painel começa do pedido, e não do fim. */
   const eu = $$(".fala.eu", f).at(-1), topo = eu ? eu.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - 10 : 0;
   f.scrollTop = c.estado !== "livre" || (perto && !c.acabou) ? f.scrollHeight : c.acabou ? topo : rolado;
   c.acabou = false;
   $$("[data-escolhe]", f).forEach((b) => { b.onclick = () => corrigir(a.id, Number(b.dataset.escolhe), b.dataset.opcaoDe); });
-  ligarAvaliar(f, a.id, c.itens, pintarFalas);
+  ligarAvaliar(f, a.id, c.itens, pintarFalas); L.ligarResumo(f, a.id);
+  const com = $("[data-com]", el), quem = comQuem(a, c); if (com) { com.innerHTML = quem; com.classList.toggle("oculto", !quem); }
   $$("[data-dec]", f).forEach((b) => { b.onclick = () => tentar(() => api(`${doAgente(a.id)}/decidir`, { corpo: { pedido: c.pedido.id, sim: b.dataset.dec !== "nao", sempre: b.dataset.dec === "sempre" } })); });
   const livre = c.estado === "livre", env = $("[data-enviar]", el);
   if (env) { env.innerHTML = livre ? "Enviar" : `${ic("parar")}Parar`; env.classList.toggle("principal", livre); }
   $(".sugestoes", el).innerHTML = c.itens.length > 40 ? "" : (c.sugestoes || []).map((s) => `<button ${livre ? "" : "disabled"}>${esc(s)}</button>`).join("");
   $$(".sugestoes button", el).forEach((b) => { b.onclick = () => falar(a.id, b.textContent); });
 }
+/* Na passagem, a conversa muda de mãos. A pessoa sempre vê com quem fala. */
+function comQuem(a, c) {
+  if (S.sit[a.id]?.equipe?.forma !== "passagem") return "";
+  const nome = [...c.itens].reverse().find((i) => i.quem === "ele" && i.equipe?.nome)?.equipe.nome || S.sit[a.id].equipe.membros.find((m) => P.fios.some((f) => f.para === m.id && P.no(f.de).tipo === "chegada"))?.nome;
+  return nome ? `${ic("fala")}Você fala com <b>${esc(nome)}</b>` : "";
+}
 async function lerConversa(id) {
   const c = conversaDe(id), pid = P.id, v = await api(`${doAgente(id)}?desde=${c.itens.at(-1)?.i ?? -1}`);
   if (pid !== P.id) return c;
-  c.itens.push(...v.itens); c.estado = v.estado; c.pedido = v.pedido; c.lida = true;
+  if (emEquipe(P.no(id)) && (v.estado !== "livre" || v.itens.some((i) => i.quem === "equipe" || i.equipe))) { const antes = V.de(id).v; await V.ler(id); if (pid !== P.id) return c; if (V.de(id).v !== antes) { C.desenhar(); if (c.falando && aba() === "linha") linha(corpo(), foco()); } }
+  c.itens.push(...v.itens.filter((i) => i.i > (c.itens.at(-1)?.i ?? -1))); c.estado = v.estado; c.pedido = v.pedido; c.lida = true;
   for (const i of v.itens) if (i.mudou && c.falando) { const n = P.no(i.mudou.no); if (n) { P.guardar(); n.params = { ...n.params, ...i.mudou.params }; mudou(true); C.desenhar(); if (P.sel === n.id) A.pintarDetalhes(); } }
   return c;
 }
@@ -118,14 +130,16 @@ async function pedir(id, rota, corpo) {
 /* A aba Avaliações mudou algo: as marcas da conversa precisam dizer o mesmo. */
 export async function reler(id) { const c = conversaDe(id); c.itens = []; c.lida = false; await tentar(() => lerConversa(id)); }
 async function sugerir(id) { const c = conversaDe(id), s = await api(`${doAgente(id)}/sugestoes`); c.sugestoes = s.sugestoes; c.avisos = s.avisos; }
+/* Rodar de novo de um passo é um pedido como os outros: a resposta nova entra na conversa. */
+function linha(c, n) { L.painel(c, n.id, { livre: () => conversaDe(n.id).estado === "livre", refazer: (passo) => pedir(n.id, "refazer", { passo }).then(() => { if (aba() === "linha" && foco()?.id === n.id) linha(corpo(), n); }) }); }
 function conversa(c) {
   const a = agente();
   if (!a) { c.innerHTML = `<div class="d-vazio"><p>Este projeto ainda não tem um agente. Ele usa os seus modelos e decisões para responder perguntas.</p><button class="botao principal" data-novo>${ic("agente")}Acrescentar agente</button></div>`; $("[data-novo]", c).onclick = () => A.acrescentar("cap_agente"); return; }
   const v = conversaDe(a.id), ruim = S.sit[a.id]?.problemas[0];
   if ($("#fala-form", c)?.dataset.de === a.id) { pintarFalas(); return; }
-  c.innerHTML = `<div class="conversa"><div class="falas" id="falas" aria-live="polite"></div>${ruim ? `<p class="problema">${esc(ruim.texto)}</p>` : ""}<div class="sugestoes"></div><form id="fala-form" data-de="${a.id}"><input type="text" id="fala" placeholder="Escreva para ${esc(P.nomeDe(a))}" aria-label="Mensagem" maxlength="4000" autocomplete="off"><button class="botao principal" data-enviar>Enviar</button><button type="button" class="icone" data-limpar aria-label="Limpar conversa" data-dica="Limpar conversa">${ic("lixo")}</button></form></div>`;
+  c.innerHTML = `<div class="conversa"><div class="com-quem oculto" data-com role="status"></div><div class="falas" id="falas" aria-live="polite"></div>${ruim ? `<p class="problema">${esc(ruim.texto)}</p>` : ""}<div class="sugestoes"></div><form id="fala-form" data-de="${a.id}"><input type="text" id="fala" placeholder="Escreva para ${esc(P.nomeDe(a))}" aria-label="Mensagem" maxlength="4000" autocomplete="off"><button class="botao principal" data-enviar>Enviar</button><button type="button" class="icone" data-limpar aria-label="Limpar conversa" data-dica="Limpar conversa">${ic("lixo")}</button></form></div>`;
   $("#fala-form", c).onsubmit = (e) => { e.preventDefault(); if (v.estado !== "livre") { tentar(() => api(`${doAgente(a.id)}/cancelar`, { method: "POST" })); return; } const i = $("#fala", c), t = i.value.trim(); if (t) { i.value = ""; falar(a.id, t); } };
-  $("[data-limpar]", c).onclick = () => tentar(async () => { if (!v.itens.length || !await confirmar("Limpar a conversa?", "As mensagens somem. A memória do agente continua.", "Limpar")) return; await api(doAgente(a.id), { method: "DELETE" }); v.itens = []; pintarFalas(); });
+  $("[data-limpar]", c).onclick = () => tentar(async () => { if (!v.itens.length || !await confirmar("Limpar a conversa?", "As mensagens somem. A memória do agente continua.", "Limpar")) return; await api(doAgente(a.id), { method: "DELETE" }); V.limpar(a.id); v.itens = []; pintarFalas(); });
   pintarFalas();
   tentar(async () => { await garantir(); if (!v.lida) await lerConversa(a.id); if (!v.sugestoes || v.velhas) { await sugerir(a.id); v.velhas = false; } pintarFalas(); });
 }
@@ -183,11 +197,11 @@ async function versoes(c) {
   if (!vs || meu !== pedidoV || chave() !== k || !P.no(cap)) return;
   if (!vs.length) { c.innerHTML = `<div class="d-vazio">${nomeModelo(n, aprende)}<p>${rapido(cap) ? "Salve uma versão quando gostar do resultado. Depois dá para comparar e voltar." : "Cada treino vira uma versão, para você comparar e voltar."}</p><button class="botao principal" data-treinar>${rapido(cap) ? "Salvar versão" : "Treinar"}</button></div>`; $("[data-treinar]", c).onclick = () => A.treinar(cap); trocaModelo(c); return; }
   const ass = S.sit[cap]?.assinatura;
-  c.innerHTML = `<div class="versoes"><div class="linha entre">${nomeModelo(n, aprende)}<span class="linha junta"><small class="sec">O fluxo e o agente usam só a versão que você escolher.</small>${ehSlm(n) && vs.length > 1 ? `<button class="botao mini-b" data-comparar>${ic("comparar")}Comparar</button>` : ""}</span></div><div class="rolavel"><table><thead><tr><th>Versão</th><th>O que mudou</th><th>Resultado</th><th>Comparada à do fluxo</th><th></th></tr></thead><tbody>${vs.map((v) => `<tr class="${v.uso ? "em-uso" : ""}"><td><b>${v.n}</b><br><small class="sec">${quando(v.criado)}</small></td><td>${esc(v.mudou)}</td><td><b>${esc(v.leitura.placar)}</b><br><small class="sec">${esc(v.leitura.titulo)}</small></td><td>${v.uso ? '<span class="selo bom">em uso no fluxo</span>' : v.contra ? `<span class="contra ${v.contra.quem}">${esc(v.contra.texto)}</span>` : ""}</td><td><span class="linha junta fim">${v.uso ? "" : `<button class="botao mini-b" data-usar="${v.n}">Usar</button>`}${v.assinatura === ass ? "" : `<button class="botao mini-b leve" data-voltar="${v.n}">Abrir desenho</button>`}<button class="icone mini-i" data-ver="${v.n}" aria-label="Explorar versão ${v.n}" data-dica="Explorar">${ic("dentro")}</button><button class="icone mini-i" data-levar="${v.n}" aria-label="Levar versão ${v.n}" data-dica="Baixar para usar fora da Arqueia, com um programa em Python">${ic("baixar")}</button><button class="icone mini-i" data-apagar="${v.n}" ${v.uso ? "disabled" : ""} aria-label="Apagar versão ${v.n}" data-dica="${v.uso ? "Em uso no fluxo" : "Apagar"}">${ic("lixo")}</button></span></td></tr>`).join("")}</tbody></table></div></div>`;
+  c.innerHTML = `<div class="versoes"><div class="linha entre">${nomeModelo(n, aprende)}<span class="linha junta"><small class="sec">O fluxo e o agente usam só a versão que você escolher.</small>${ehSlm(n) && vs.length > 1 ? `<button class="botao mini-b" data-comparar>${ic("comparar")}Comparar</button>` : ""}</span></div><div class="rolavel"><table><thead><tr><th>Versão</th><th>O que mudou</th><th>Resultado</th><th>Comparada à do fluxo</th><th></th></tr></thead><tbody>${vs.map((v) => `<tr class="${v.uso ? "em-uso" : ""}"><td><b>${v.n}</b><br><small class="sec">${quando(v.criado)}</small></td><td>${esc(v.mudou)}</td><td><b>${esc(v.leitura.placar)}</b><br><small class="sec">${esc(v.leitura.titulo)}</small></td><td>${v.uso ? '<span class="selo bom">em uso no fluxo</span>' : v.contra ? `<span class="contra ${v.contra.quem}">${esc(v.contra.texto)}</span>` : ""}</td><td><span class="linha junta fim">${v.uso ? "" : `<button class="botao mini-b" data-usar="${v.n}">Usar</button>`}${v.assinatura === ass ? "" : `<button class="botao mini-b leve" data-voltar="${v.n}">Abrir desenho</button>`}<button class="icone mini-i" data-ver="${v.n}" aria-label="Explorar versão ${v.n}" data-dica="Explorar">${ic("dentro")}</button><button class="icone mini-i" data-levar="${v.n}" aria-label="Usar a versão ${v.n} fora da Arqueia" data-dica="Usar fora da Arqueia">${ic("fora")}</button><button class="icone mini-i" data-apagar="${v.n}" ${v.uso ? "disabled" : ""} aria-label="Apagar versão ${v.n}" data-dica="${v.uso ? "Em uso no fluxo" : "Apagar"}">${ic("lixo")}</button></span></td></tr>`).join("")}</tbody></table></div></div>`;
   trocaModelo(c);
   const cmp = $("[data-comparar]", c); if (cmp) cmp.onclick = () => A.comparar(cap);
   const cada = (a, f) => $$(`[data-${a}]`, c).forEach((b) => { b.onclick = () => tentar(() => f(Number(b.dataset[a]))); });
-  cada("usar", (v) => usar(cap, v)); cada("ver", (v) => A.explorar(cap, null, String(v))); cada("levar", (v) => baixar(`${doModelo(cap)}/versoes/${v}/exportar`));
+  cada("usar", (v) => usar(cap, v)); cada("ver", (v) => A.explorar(cap, null, String(v))); cada("levar", (v) => A.usarFora(cap, v));
   cada("voltar", async (v) => { P.voltarAoDesenho(cap, await api(`${doModelo(cap)}/versoes/${v}/desenho`)); mudou(); A.selecionou(); recado(`O canvas mostra de novo o desenho da versão ${v}. Ctrl+Z volta.`); });
   cada("apagar", async (v) => { if (!await confirmar(`Apagar a versão ${v}?`, "Ela não poderá ser recuperada.", "Apagar", true)) return; await api(`${doModelo(cap)}/versoes/${v}`, { method: "DELETE" }); await atualizar(); versoes(c); });
 }
@@ -211,13 +225,13 @@ export function pintar() {
   cabeca();
   const c = corpo(), n = foco(), a = aba(), k = chave(), vale = () => chave() === k;
   if (c.dataset.chave !== k) { c.innerHTML = ""; c.scrollTop = 0; c.dataset.chave = k; delete c.dataset.modelo; }
-  ({ resultado: () => quadro(c, n?.id), conversa: () => conversa(c), avaliacoes: () => avaliacoes(c, n.id), treino: () => treino(c), versoes: () => versoes(c), dados: () => dados(c, n), gerar: () => gerar(c, n, vale), desempenho: () => desempenho(c, n, vale) })[a]();
+  ({ resultado: () => quadro(c, n?.id), conversa: () => conversa(c), avaliacoes: () => avaliacoes(c, n.id), linha: () => linha(c, n), prova: () => prova(c, n), treino: () => treino(c), versoes: () => versoes(c), dados: () => dados(c, n), gerar: () => gerar(c, n, vale), desempenho: () => desempenho(c, n, vale) })[a]();
 }
 /* A escolha mudou. O resultado geral não é refeito à toa. ``clique``: a pessoa clicou no bloco, e quer ver o que é dele. */
 export function focar(clique = false) { if (clique) st.geral = null; if (st.geral && st.geral !== P.sel) st.geral = null; if (corpo().dataset.chave !== chave() || aba() !== "resultado") pintar(); else cabeca(); }
 /* Uma ação pediu esta aba. Se ela não serve ao bloco escolhido, o painel passa a falar do projeto. ``id``: de quem é. */
 export function mostrar(qual, id = null) {
-  if (id && ["resultado", "conversa", "avaliacoes"].includes(qual) && P.sel !== id) { P.sel = id; P.selFio = null; A.selecionou(); }
+  if (id && ["resultado", "conversa", "avaliacoes", "linha", "prova"].includes(qual) && P.sel !== id) { P.sel = id; P.selFio = null; A.selecionou(); }
   if (id && qual === "treino") st.cap = id;
   if (!abas().includes(qual) || (id && qual === "treino" && foco() && foco().id !== id)) st.geral = P.sel;
   st.lembra[tipoDe(foco())] = qual; pintar();

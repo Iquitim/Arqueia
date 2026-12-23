@@ -176,6 +176,13 @@ class Motor:
     def base(self) -> str:
         return f"http://127.0.0.1:{self._porta}"
 
+    def pedir(self, rota: str, corpo: dict[str, Any]) -> Any:
+        """Um pedido direto ao modelo já aberto, sem formato de conversa. Serve para conferir arquivos."""
+        r = httpx.post(f"{self.base}{rota}", json=corpo, headers={"Authorization": f"Bearer {self._chave}"}, timeout=60, trust_env=False)
+        if r.status_code != 200:
+            raise ErroArqueia("O motor abriu o arquivo, mas recusou o teste.", r.text[:400])
+        return r.json()
+
     # ------------------------------------------------------------ conversar
     def conversar(self, q: Pedido, falas: list[dict[str, Any]], ferramentas: list[dict[str, Any]] | None = None, *, pensar: bool = False, maximo: int = 1024, temperatura: float = 0.3, cancelou: Callable[[], bool] = lambda: False, escala: float | None = None) -> dict[str, Any]:
         """Devolve a fala, os tokens lidos e escritos e a velocidade medida. ``escala``: 0 desliga o ajuste, para comparar."""

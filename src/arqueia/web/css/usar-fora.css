@@ -1,0 +1,38 @@
+/* Usar fora da Arqueia e serviço local. */
+.uf { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 24px; min-height: 0; }
+.uf nav { display: grid; gap: 6px; align-content: start; }
+.uf nav h3 { margin-bottom: 4px; }
+.uf nav button { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; padding: 9px 11px; border: 1px solid var(--borda); border-radius: 10px; background: var(--painel); text-align: left; }
+.uf nav button:hover { border-color: var(--borda-forte); }
+.uf nav button[aria-pressed="true"] { border-color: var(--acao); background: var(--acao-leve); }
+.uf nav button .chapa { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--acao-leve); color: var(--acao); }
+.uf nav button[aria-pressed="true"] .chapa { background: var(--painel); }
+.uf nav button.nao .chapa { background: var(--painel-2); color: var(--texto-2); }
+.uf nav b, .uf nav small { display: block; }
+.uf nav small { color: var(--texto-2); line-height: 1.35; }
+.uf-painel { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.uf-parte { display: grid; gap: 10px; min-width: 0; }
+.uf-parte h4 { margin: 4px 0 0; color: var(--texto-2); font-size: 12.5px; }
+.uf-parte + .uf-parte { padding-top: 16px; border-top: 1px solid var(--borda); }
+.uf-passos { display: grid; gap: 4px; margin: 0; padding-left: 20px; }
+.uf-codigo { display: grid; gap: 8px; min-width: 0; }
+.uf-codigo pre, .uf-dado { margin: 0; max-height: 270px; padding: 12px 14px; overflow: auto; border: 1px solid var(--borda); border-radius: 10px; background: var(--fundo); font: 12.5px/1.55 var(--mono); }
+.uf-dado { white-space: pre-wrap; overflow-wrap: anywhere; }
+.uf-nao { display: grid; gap: 10px; padding: 14px 16px; border-radius: 10px; background: var(--painel-2); }
+.uf-nao b { display: flex; align-items: center; gap: 8px; }
+.uf-nao p b { display: inline; }
+.uf-luz { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--borda-forte); }
+.uf-estado { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 10px; background: var(--painel-2); }
+.uf-estado div { flex: 1; } .uf-estado small { display: block; color: var(--texto-2); }
+.uf-estado.ligado .uf-luz, #servico-topo .uf-luz { background: var(--bom); }
+.uf-estado.pausado .uf-luz, #servico-topo.pausado .uf-luz { background: var(--aviso); }
+.uf-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 12px; }
+[data-fora-situacao] { display: grid; gap: 8px; margin-top: 10px; }
+.uf-item { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; padding: 7px 9px; border-radius: 8px; cursor: pointer; }
+.uf-item:hover { background: var(--painel-2); }
+.uf-item input { margin-top: 3px; accent-color: var(--acao); }
+.uf-item span > small:last-child { display: block; color: var(--texto-2); }
+.uf-item.nao b { color: var(--texto-2); }
+.uf-chave { padding: 6px 10px; border-radius: 8px; background: var(--painel-2); letter-spacing: 1px; }
+@media (max-width: 860px) { .uf { grid-template-columns: 1fr; } }
+@media (max-width: 1240px) { #servico-topo span { display: none; } }

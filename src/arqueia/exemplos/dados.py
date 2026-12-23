@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from arqueia.dominio import relogio
 from arqueia.dominio.tabela import Tabela
 
 REGIOES = {"Centro": (0, 0), "Norte": (0, 14), "Sul": (2, -13), "Leste": (15, 1), "Oeste": (-14, 2)}
@@ -46,13 +47,20 @@ def pedidos_de_hoje(n: int = 24) -> Tabela:
     return _tab(pedido=("numero", 401 + np.arange(n)), cliente=("tipo", (NOMES + MAIS)[:n]), região=("tipo", e["reg"]), distância=("numero", e["dist"]), itens=("numero", e["itens"]), clima=("tipo", ["chuva" if q in ("Leste", "Sul") else "nublado" for q in e["reg"]]), período=("tipo", e["periodo"]), minutos=("numero", e["min"]), valor=("numero", valor), x=("numero", e["x"]), y=("numero", e["y"]))
 
 
+def _ate_agora(inicio: date, n: int) -> list[str]:
+    """Os mesmos dias, levados para perto de hoje em semanas inteiras: a segunda continua segunda, e “amanhã” cai sempre nos 7 dias previstos."""
+    fim = inicio + timedelta(n - 1)
+    inicio += timedelta(weeks=(relogio.hoje() - fim).days // 7)
+    return [(inicio + timedelta(q)).isoformat() for q in range(n)]
+
+
 def movimento(n: int = 210) -> Tabela:
     """Pedidos por dia: semana forte na sexta, crescimento leve e uma mudança de patamar."""
     r = np.random.default_rng(5)
     i = np.arange(n)
     semana = np.array([-22, -12, -2, 8, 34, 18, -26])[(i + 3) % 7]
     y = 168 + 0.16 * i + 26 * (i >= 128) + semana + r.normal(0, 7, n)
-    dias = [(date(2026, 5, 25) + timedelta(int(q))).isoformat() for q in i]
+    dias = _ate_agora(date(2026, 5, 25), n)
     return _tab(dia=("data", dias), pedidos=("numero", np.round(y)))
 
 
@@ -71,7 +79,7 @@ def loja(n: int = 2200) -> Tabela:
     ontem = np.maximum(0, i - 1)
     semana = np.array([-9, -5, -2, 1, 9, 14, -8])[(i + 1) % 7]
     y = 120 + semana + 6 * procura[ontem] + 6 * anuncios[ontem] * (i >= n // 2) + r.normal(0, 4, n)
-    dias = [(date(2020, 6, 1) + timedelta(int(q))).isoformat() for q in i]
+    dias = _ate_agora(date(2020, 6, 1), n)
     return _tab(dia=("data", dias), procura=("numero", np.round(400 + 60 * procura)), anúncios=("numero", np.round(200 + 40 * anuncios)), dólar=("numero", np.round(5.2 + 0.35 * dolar, 2)), vendas=("numero", np.round(y)))
 
 

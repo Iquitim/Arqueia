@@ -80,6 +80,26 @@ Marque **Gostei** ou **Não gostei** em cada resposta e diga qual seria a certa.
 
 O prompt de sistema do agente vale para o LLM aberto. O SLM que decide não o lê: ele muda pelos exemplos. Já um SLM de textos pode aprender a seguir instruções, desde que elas estejam nos dados.
 
+## Equipes de agentes
+
+Vários agentes respondem juntos a um pedido, cada um com o próprio núcleo. São quatro formas: **supervisor**, **passagem** (handoff), **sequência** e **grafo**, com condições e voltas com limite. O canvas acende quem está trabalhando, e a linha do tempo guarda o que cada um recebeu, usou e devolveu.
+
+![Uma equipe em grafo: a Análise calcula o risco, e o pedido segue para a Oferta ou para o Acompanhamento](docs/guia/img/equipe.png)
+
+## O desenho em doze frameworks
+
+O mesmo desenho vira código em LangGraph, Strands Agents, CrewAI, OpenAI Agents SDK, Google ADK, Microsoft Agent Framework, Pydantic AI, LlamaIndex Workflows, AG2, Agno, Haystack e smolagents. Clique em um bloco para ver as linhas dele. A tela diz o que fica igual e o que muda, compara dois frameworks e roda a equipe em um ambiente separado.
+
+![O código da equipe em LangGraph e em CrewAI, com as linhas do agente escolhido em destaque](docs/guia/img/codigo-comparar.png)
+
+O caminho contrário também existe: **Importar projeto de agentes** lê uma pasta, um zip ou um arquivo [Agent Spec](https://github.com/oracle/agent-spec) e monta o desenho. Nada do projeto é executado. As ferramentas em Python vêm desligadas, para você ler antes de usar.
+
+## Usar fora da Arqueia
+
+O que você treina serve para outros programas: em ONNX, em GGUF para o Ollama ou em Python. Com a Arqueia aberta, um **serviço local** atende modelos, agentes e equipes por HTTP, MCP e A2A, só neste computador e com uma chave.
+
+![Usar fora: a pergunta é onde o modelo vai ser usado, e o exemplo de código já vem com as colunas da tabela](docs/guia/img/usar-fora.png)
+
 ## Modelos abertos, sem instalar mais nada
 
 O **Catálogo** traz 14 LLMs abertos, de 350 milhões a 27 bilhões de parâmetros, todos com licença Apache 2.0 ou MIT. A Arqueia lê o seu computador e diz quais **rodam bem**, quais **rodam devagar** e quais **não são recomendados**, com a conta à vista. Um clique baixa, outro liga o modelo ao agente. O motor já vem no programa.
@@ -103,10 +123,12 @@ O mesmo catálogo tem 26 **bases de dados abertas**, com prévia, colunas explic
 | **Modelos de tabela e de série** | Ensinar com CSV ou Excel e comparar sempre com a resposta mais simples possível |
 | **Decisões** | Trabalhar a tabela, aplicar regras e otimizar; a tela diz se a resposta é comprovadamente a melhor |
 | **Agentes** | Conversar com o seu fluxo. O núcleo que decide é um SLM treinado por você, ou um LLM aberto, do catálogo ou do seu Ollama, com prompt de sistema, memória, grafo de conhecimento, servidores MCP e outros agentes por A2A |
+| **Equipes** | Juntar agentes em quatro formas, ver cada passo e provar com pedidos de resposta conhecida |
+| **Código e importação** | Levar um agente ou uma equipe a doze frameworks, e trazer projetos feitos neles |
 | **Modelos e dados abertos** | Baixar um LLM que rode no seu computador, fazer fine-tuning dele e treinar os seus modelos com bases abertas |
-| **Levar o trabalho** | Salvar o projeto inteiro em um arquivo `.arqueia`, ou baixar o modelo com um programa em Python que o usa sem a Arqueia |
+| **Levar o trabalho** | Salvar o projeto inteiro em um arquivo `.arqueia`, ou usar o modelo em outro programa, em um site, no Ollama ou em outro agente |
 
-Treze exemplos já vêm prontos para mexer. Os dados deles são inventados.
+Dezesseis exemplos já vêm prontos para mexer. Os dados deles são inventados.
 
 ## Instalar
 
@@ -119,7 +141,7 @@ O programa ainda não tem assinatura digital, então o Windows pode mostrar o av
 
 ## Privacidade
 
-Seus dados e modelos ficam no seu computador, e a Arqueia não coleta estatísticas de uso. Algo só sai dele se você ligar uma ferramenta ou um agente de fora e permitir. Antes, a tela mostra o comando ou o endereço e o que será enviado. O catálogo só usa a internet para baixar o que você pedir, sem enviar nada seu.
+Seus dados e modelos ficam no seu computador, e a Arqueia não coleta estatísticas de uso. Algo só sai dele se você ligar uma ferramenta ou um agente de fora e permitir. Antes, a tela mostra o comando ou o endereço e o que será enviado. O catálogo e o **Rodar aqui** dos frameworks só usam a internet para baixar o que você pedir, sem enviar nada seu. A telemetria dos frameworks vai desligada. O serviço local vem desligado e não atende outros computadores.
 
 ## Limites
 
@@ -127,6 +149,8 @@ Seus dados e modelos ficam no seu computador, e a Arqueia não coleta estatísti
 - Os LLMs abertos usam a placa de vídeo, se houver. Os modelos criados aqui treinam só no processador.
 - O fine-tuning de modelos abertos vale para quatro deles, de até 3 bilhões de parâmetros, e baixa à parte alguns GB de peças de treino. Só placas NVIDIA o aceleram: no processador, pode levar horas.
 - LLMs pequenos erram. O agente mostra quais blocos usou, para você conferir.
+- O código gerado para os frameworks pede um LLM. Um agente que aqui decide com um SLM ou por regras pode responder diferente lá.
+- Importar lê bem projetos comuns. O que não tem bloco equivalente aparece na conferência, e não é convertido.
 - Só há versão para Windows.
 
 ## Rodar a partir do código
@@ -154,9 +178,15 @@ node tests/tela/guia-dados.mjs                     # guia dos dados de um SLM
 node tests/tela/avaliacoes.mjs                     # Gostei, Não gostei e a aba Avaliações
 node tests/tela/abas.mjs                           # abas dos projetos
 node tests/tela/catalogo.mjs                       # modelos e dados abertos, e fine-tuning
+node tests/tela/equipe.mjs                         # equipes, linha do tempo e prova
+node tests/tela/confianca.mjs                      # quando o agente responde, pergunta ou recusa
+node tests/tela/usar-fora.mjs                      # Usar fora e serviço local
+node tests/tela/codigo.mjs                         # código nos frameworks
+node tests/tela/importar.mjs                       # importar projetos de agentes
 node tests/tela/exibir.mjs                         # menu Exibir, fios e Organizar
 node tests/tela/tamanhos.mjs claro 1               # monitores, em três partes: 1, 2 e 3
-node docs/guia/gerar.mjs                           # prints e guia em PDF
+node docs/guia/equipes.mjs                         # prints de equipes, código e Usar fora
+node docs/guia/gerar.mjs                           # demais prints e guia em PDF
 uv run --group build python empacotar/montar.py    # portátil (em zip e já aberto), instalador e SHA-256 em dist/
 ```
 

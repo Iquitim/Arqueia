@@ -7,8 +7,11 @@ let passado = [], futuro = [], conta = 0;
 
 P.no = (id) => P.nos.find((n) => n.id === id);
 P.bloco = (n) => cat.blocos[n.tipo];
-P.nomeDe = (n) => n.nome || P.bloco(n).nome;
+/* O lugar de um agente na equipe tem o nome do agente. */
+P.nomeDe = (n) => (n.tipo === "membro" && P.no(n.params.agente) ? P.nomeDe(P.no(n.params.agente)) : n.nome || P.bloco(n).nome);
 P.familia = (n) => P.bloco(n).familia;
+/* Com quem se conversa: um agente ou uma equipe. O resto aprende com dados. */
+P.conversa = (n) => ["agente", "equipe"].includes(P.familia(n));
 P.filhos = (cap) => P.nos.filter((n) => n.pai === cap);
 P.fiosDentro = (cap) => P.fios.filter((f) => P.no(f.de)?.pai === cap);
 P.ligados = (id) => P.fios.filter((f) => f.para === id).map((f) => P.no(f.de));
@@ -58,6 +61,7 @@ P.tamanho = (n) => {
 };
 P.posicao = (n) => { if (!n.pai) return { x: n.x, y: n.y }; const c = P.no(n.pai); return { x: c.x + n.x, y: c.y + n.y }; };
 P.arrumarDentro = (cap) => {
+  if (P.familia(P.no(cap)) === "equipe") { P.arrumarEquipe(cap); return; }
   const fs = P.filhos(cap), fios = P.fiosDentro(cap), nivel = {}, POR = fs.length > 5 && P.familia(P.no(cap)) !== "agente" ? 4 : 3;
   const prof = (id, visto = new Set()) => { if (nivel[id] !== undefined) return nivel[id]; if (visto.has(id)) return 0; visto.add(id); const de = fios.filter((f) => f.para === id); return (nivel[id] = de.length ? 1 + Math.max(...de.map((f) => prof(f.de, visto))) : 0); };
   fs.forEach((n) => prof(n.id));
@@ -92,7 +96,7 @@ P.arrumar = (cap) => refazerEspaco(P.no(cap), () => P.arrumarDentro(cap));
 /* ---------------------------------------------------------------- criar */
 P.novo = novo;
 function novo(tipo, extra) { do conta++; while (P.no(`n${conta}`)); const n = { tipo, x: 0, y: 0, params: clone(cat.blocos[tipo].params), ...extra, id: extra?.id || `n${conta}` }; P.nos.push(n); return n; }
-const fio = (de, para) => { if (!P.fios.some((f) => f.de === de && f.para === para)) P.fios.push({ de, para }); };
+const fio = (de, para, { rel, se, voltas } = {}) => { if (!P.fios.some((f) => f.de === de && f.para === para)) P.fios.push({ de, para, ...(rel && { rel }), ...(se && { se: clone(se) }), ...(voltas && { voltas }) }); };
 P.fio = fio;
 function numerar(nome) { const usados = P.nos.map((n) => n.nome); let i = 2, s = nome; while (usados.includes(s)) s = `${nome} ${i++}`; return s; }
 P.criarCapsula = (familia, x, y, nome) => {
@@ -106,7 +110,7 @@ function alimentar(c, familia) { const ts = cat.familias[familia].fontes.filter(
 /* Um bloco de decisão já nasce ligado ao que precisa, se existir. */
 function ligarDecisao(n, sel) {
   const b = P.bloco(n), topo = P.nos.filter((q) => !q.pai && q !== n), escolhido = topo.find((q) => q.id === sel);
-  if (b.tipo === "comparar") { const f = escolhido && P.familia(escolhido); const ms = P.capsulas().filter((c) => c !== n && P.familia(c) !== "agente"), fam = b.aceita.includes(f) ? f : ms.map((c) => P.familia(c)).find((q, _, l) => l.filter((x) => x === q).length > 1); ms.filter((c) => P.familia(c) === fam).forEach((c) => fio(c.id, n.id)); return; }
+  if (b.tipo === "comparar") { const f = escolhido && P.familia(escolhido); const ms = P.capsulas().filter((c) => c !== n && !P.conversa(c)), fam = b.aceita.includes(f) ? f : ms.map((c) => P.familia(c)).find((q, _, l) => l.filter((x) => x === q).length > 1); ms.filter((c) => P.familia(c) === fam).forEach((c) => fio(c.id, n.id)); return; }
   if (b.tipo === "dimensionar") { const serve = (q) => q && (P.familia(q) === "serie" || P.bloco(q).sai === "tabela"), f = serve(escolhido) ? escolhido : topo.find((q) => P.familia(q) === "serie") || topo.filter(serve).at(-1); if (f) fio(f.id, n.id); return; }
   if (b.entra.includes("tabela")) { const ts = topo.filter((q) => P.bloco(q).sai === "tabela"), t = ts.includes(escolhido) ? escolhido : ts.at(-1); if (t) fio(t.id, n.id); }
   if (b.entra.includes("modelo")) { const serve = (q) => b.aceita.includes(P.familia(q)), m = escolhido && serve(escolhido) ? escolhido : topo.find(serve); if (m) fio(m.id, n.id); }
@@ -117,13 +121,14 @@ P.fioQueAceita = (tipo, cap, depois) => { const fs = P.fiosDentro(cap).filter((f
 P.acrescentar = (tipo, op = {}) => {
   const b = cat.blocos[tipo];
   P.guardar();
-  if (b.familia) { const c = P.criarCapsula(b.familia, op.x, op.y, numerar(b.nome)); if (b.familia === "agente") P.nos.filter((n) => !n.pai && n !== c && P.combina(n.id, c.id) && !P.fios.some((f) => f.de === n.id)).forEach((n) => P.ligar(n.id, c.id)); else alimentar(c, b.familia); return (P.sel = c.id); }
+  if (b.familia) { const c = P.criarCapsula(b.familia, op.x, op.y, numerar(b.nome)); if (P.conversa(c)) P.nos.filter((n) => !n.pai && n !== c && (b.familia === "equipe" || P.familia(n) !== "agente") && P.combina(n.id, c.id) && !P.fios.some((f) => f.de === n.id)).forEach((n) => P.ligar(n.id, c.id)); else alimentar(c, b.familia); return (P.sel = c.id); }
   if (!b.em) { const n = novo(tipo, { x: op.x, y: op.y }); if (b.entra.length) ligarDecisao(n, op.sel); if (tipo === "llm") { const as = P.capsulas().filter((c) => P.familia(c) === "agente"), a = as.find((c) => c.id === op.sel) || as.find((c) => !P.nucleo(c.id)); if (a) P.ligar(n.id, a.id); } return (P.sel = n.id); }
   let cap = op.pai && P.no(op.pai);
   const nova = !cap;
   if (!cap) { cap = P.criarCapsula(b.em, op.x, op.y, numerar(cat.blocos[cat.familias[b.em].capsula].nome)); P.abrir(cap.id, true); alimentar(cap, b.em); }
   if (nova) { const igual = P.filhos(cap.id).find((q) => q.tipo === tipo); if (igual) return (P.sel = igual.id); }
   const n = novo(tipo, { pai: cap.id, x: op.dx ?? 0, y: op.dy ?? 0 });
+  if (b.em === "equipe" && cap.params.forma !== "grafo") { P.religar(cap.id); return (P.sel = n.id); }
   if (b.sai === "apoio") { const co = P.filhos(cap.id).find((q) => q.tipo === "condutor"); if (co) fio(n.id, co.id); refazerEspaco(cap, () => P.arrumarDentro(cap.id)); return (P.sel = n.id); }
   const rival = nova && b.sai === "palpite" && P.rivais(n.id)[0];
   if (rival) { P.trocar(n.id, rival.id, false); return (P.sel = n.id); }
@@ -135,15 +140,17 @@ P.acrescentar = (tipo, op = {}) => {
 
 /* ---------------------------------------------------------------- ligar */
 function volta(de, para) { const fila = [de], visto = new Set(); while (fila.length) { const a = fila.pop(); if (a === para) return true; if (visto.has(a)) continue; visto.add(a); P.fios.filter((f) => f.para === a).forEach((f) => fila.push(f.de)); } return false; }
+/* Entre agentes de uma equipe, voltar é um caminho válido: o motor limita quantas vezes. */
+const podeVoltar = (a) => !!a.pai && a.tipo.startsWith("membro") && ["grafo", "passagem"].includes(P.no(a.pai).params.forma);
 const serve = (a, b) => { const f = P.familia(a), q = P.bloco(b).aceita; if (b.tipo === "escrever" && P.decide(a)) return false; return !f || !q.length || (q.includes(f) && (b.tipo !== "comparar" || P.ligados(b.id).every((m) => P.familia(m) === f))); };
-P.combina = (de, para) => { const a = P.no(de), b = P.no(para); return !!a && !!b && a !== b && a.pai === b.pai && P.bloco(b).entra.includes(P.bloco(a).sai) && serve(a, b) && !volta(de, para); };
-const TIPOS = { texto: "textos ou imagens", tabela: "uma tabela", serie: "uma série", modelo: "um modelo", nucleo: "um LLM para ser o núcleo", apoio: "memória, grafo de conhecimento, servidor MCP ou agente A2A", resultado: "uma comparação", ids: "tokens numerados", vetor: "vetores", dados: "colunas", dias: "períodos em ordem", palpite: "um palpite", pedido: "um pedido", resposta: "uma resposta" };
+P.combina = (de, para) => { const a = P.no(de), b = P.no(para); return !!a && !!b && a !== b && a.pai === b.pai && P.bloco(b).entra.includes(P.bloco(a).sai) && serve(a, b) && (!volta(de, para) || podeVoltar(a)); };
+const TIPOS = { texto: "textos ou imagens", tabela: "uma tabela", serie: "uma série", modelo: "um modelo", nucleo: "um LLM para ser o núcleo", apoio: "memória, grafo de conhecimento, servidor MCP ou agente A2A", resultado: "uma comparação", ids: "tokens numerados", vetor: "vetores", dados: "colunas", dias: "períodos em ordem", palpite: "um palpite", pedido: "um pedido", resposta: "uma resposta", agente: "um agente", passe: "a vez de trabalhar" };
 P.tipoEm = (t) => TIPOS[t] || t;
 P.porqueNao = (de, para) => {
   const a = P.no(de), b = P.no(para), bb = P.bloco(b);
   if (a.pai !== b.pai) return "As peças de dentro só se ligam na mesma cápsula. Para usar o modelo todo, ligue a cápsula.";
   if (!bb.entra.length) return `${P.nomeDe(b)} é um ponto de partida e não recebe ligações.`;
-  if (volta(de, para)) return "Essa ligação criaria uma volta sem fim.";
+  if (volta(de, para)) return a.tipo.startsWith("membro") ? "Nesta forma não há voltas. Mude a equipe para a forma Grafo." : "Essa ligação criaria uma volta sem fim.";
   if (b.tipo === "escrever" && P.decide(a)) return `${P.nomeDe(a)} aprendeu a decidir, e não a escrever. Ligue-o a um agente.`;
   if (bb.entra.includes(P.bloco(a).sai) && !serve(a, b)) return b.tipo === "comparar" ? "Só dá para comparar modelos do mesmo tipo." : `${P.nomeDe(b)} não usa esse tipo de modelo. Ele aceita ${bb.aceita.map((f) => cat.blocos[cat.familias[f].capsula].nome).join(" ou ")}.`;
   return `${P.nomeDe(b)} recebe ${bb.entra.map(P.tipoEm).join(" ou ")}, e ${P.nomeDe(a)} entrega ${P.tipoEm(P.bloco(a).sai)}.`;
@@ -153,7 +160,7 @@ P.ligar = (de, para) => {
   /* Quem aceita uma entrada só troca a antiga. Nos blocos que juntam tabela e modelo, cada tipo tem o seu lugar. */
   const cheio = (f) => f.para === para && (P.bloco(P.no(f.de)).sai === sai || b.tipo === "dimensionar") && (!b.varias || (["aplicar", "escrever"].includes(b.tipo) && (sai === "tabela" || b.tipo === "escrever")));
   P.fios = P.fios.filter((f) => !cheio(f));
-  fio(de, para);
+  fio(de, para, P.no(de).pai && P.familia(P.no(P.no(de).pai)) === "equipe" && P.no(P.no(de).pai).params.forma === "grafo" && volta(de, para) ? { voltas: 3 } : {});
   /* Um agente tem um núcleo só: o novo toma o lugar do antigo. */
   const novoNucleo = ehNucleo(P.no(de)) ? de : P.decide(P.no(para)) ? para : null;
   if (novoNucleo) for (const f of P.fios.filter((q) => q.de === novoNucleo && P.familia(P.no(q.para)) === "agente")) P.fios = P.fios.filter((q) => q.para !== f.para || q.de === novoNucleo || !ehNucleo(P.no(q.de)));
@@ -162,7 +169,7 @@ P.ligar = (de, para) => {
 /* ---------------------------------------------------------------- mudar */
 P.rivais = (id) => {
   const n = P.no(id), b = P.bloco(n);
-  if (!n.pai || !b.entra.length || !b.sai || b.sai === "apoio" || P.fios.some((f) => f.de === id || f.para === id)) return [];
+  if (!n.pai || !b.entra.length || !b.sai || ["apoio", "passe"].includes(b.sai) || P.fios.some((f) => f.de === id || f.para === id)) return [];
   const usados = P.caminho(n.pai);
   return P.filhos(n.pai).filter((q) => usados.has(q.id) && !q.tipo.startsWith("votacao") && P.bloco(q).sai === b.sai && P.bloco(q).entra.join() === b.entra.join() && P.fios.some((f) => f.para === q.id));
 };
@@ -199,23 +206,27 @@ P.trocarMetodo = (id, tipo) => {
 P.remover = (id) => {
   const n = P.no(id);
   P.guardar();
+  /* Tirar um agente da equipe corta o fio dele. O agente continua no canvas. */
+  if (n.tipo === "membro") { P.fios = P.fios.filter((f) => !(f.de === n.params.agente && f.para === n.pai)); P.sel = n.pai; P.sincronizar(); return; }
   const mortos = new Set([id, ...P.filhos(id).map((f) => f.id)]), antes = P.fios.filter((f) => f.para === id), depois = P.fios.filter((f) => f.de === id);
   if (P.familia(n)) P.abrir(id, false);
   P.nos = P.nos.filter((q) => !mortos.has(q.id));
   P.fios = P.fios.filter((f) => !mortos.has(f.de) && !mortos.has(f.para));
   /* Tirar uma peça do meio emenda o caminho. */
-  if (n.pai) { if (antes.length === 1) depois.forEach((d) => { if (P.combina(antes[0].de, d.para)) P.ligar(antes[0].de, d.para); }); P.arrumar(n.pai); }
+  if (n.tipo === "membro_fora" && P.no(n.pai).params.forma !== "grafo") P.religar(n.pai);
+  else if (n.pai) { if (antes.length === 1) depois.forEach((d) => { if (P.combina(antes[0].de, d.para)) P.ligar(antes[0].de, d.para); }); P.arrumar(n.pai); }
   P.sel = n.pai || null;
 };
 P.duplicar = (id) => {
+  if (P.no(id).tipo === "membro") id = P.no(id).params.agente;
   const n = P.no(id);
   if (n.pai) { const f = P.fios.find((q) => q.de === id), i = P.acrescentar(n.tipo, { pai: n.pai, depois: id, fio: f }); P.no(i).params = clone(n.params); return i; }
   P.guardar();
   const mapa = {}, t = P.tamanho(n), copia = (q, extra) => { const m = novo(q.tipo, { ...clone(q), ...extra, id: `n${conta + 1}` }); delete m.afastou; mapa[q.id] = m.id; return m; };
   const c = copia(n, { x: n.x + 30, y: n.y + t.a + 30, aberta: false, nome: P.familia(n) ? numerar(`${P.nomeDe(n)} (cópia)`) : n.nome });
   P.filhos(id).forEach((q) => copia(q, { pai: c.id }));
-  P.fios.filter((f) => mapa[f.de] && mapa[f.para]).forEach((f) => fio(mapa[f.de], mapa[f.para]));
-  P.fios.filter((f) => f.para === id).forEach((f) => fio(f.de, c.id));
+  P.fios.filter((f) => mapa[f.de] && mapa[f.para]).forEach((f) => fio(mapa[f.de], mapa[f.para], f));
+  P.fios.filter((f) => f.para === id).forEach((f) => fio(f.de, c.id, f));
   return (P.sel = c.id);
 };
 P.caminho = (cap) => {
@@ -244,5 +255,6 @@ const RESUMOS = {
   escolher: (p) => (p.objetivo === "min" ? (p.minimo ? `gastar menos, meta de ${num(p.minimo)}` : "falta a meta") : `render mais, até ${num(p.limite)}`), dimensionar: (p) => `${p.recurso}, ${num(p.cada)} por vez`, distribuir: (p) => `em ${plural(p.pessoas, "parte", "partes")}`,
   filtrar: (p) => [p.condicoes.length && plural(p.condicoes.length, "condição", "condições"), p.ordenar && `por ${p.ordenar}`, p.quantos > 0 && `${p.quantos} primeiros`].filter(Boolean).join(", ") || "falta dizer o quê", calcular: (p) => (p.formula ? p.nome : "falta a conta"), resumir: (p, n) => `${opcao(n, "conta").toLowerCase()}${p.grupo ? ` por ${p.grupo}` : ""}`, regras: (p) => (p.regras.length ? plural(p.regras.length, "regra", "regras") : "faltam as regras"), pares: (p) => (p.a && p.b ? `${p.a} e ${p.b}` : "faltam os dois lados"),
   condutor: (p, n) => { const q = P.nucleo(n.pai); return q ? `segue ${P.nomeDe(q)}` : "só regras"; }, llm: (p, n) => (p.modelo ? cat.nomeLlm(n) : "escolha o modelo"), memoria: (p) => plural(p.itens.length, "anotação", "anotações"), conhecimento: (p) => plural(p.fatos.length, "fato", "fatos"), mcp: (p) => (p.transporte === "programa" ? p.comando : p.endereco) || "falta configurar", a2a: (p) => p.endereco || "falta o endereço",
+  codigo: (p) => (p.funcao ? "ferramenta em Python" : "só para consulta"), chegada: () => "por onde entra", entrega: () => "volta para você", membro: (p) => p.tarefa || P.no(p.agente)?.params.funcao || "falta a função", membro_fora: (p) => p.tarefa || p.funcao || p.endereco || "falta o endereço",
 };
 P.resumo = (n) => RESUMOS[n.tipo]?.(n.params, n) ?? (P.nomeDe(n) === P.bloco(n).nome ? P.bloco(n).tecnico : P.bloco(n).nome);

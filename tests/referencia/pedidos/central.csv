@@ -1,0 +1,59 @@
+pedido;usar;central
+quais entregas vão atrasar?;Prever casos;sim
+Mostre Prever casos com Centro;Prever casos;sim
+tem alguma entrega que deve chegar atrasada;Prever casos;não
+me fala os atrasos de hoje;Prever casos;não
+qual cliente corre mais risco;Prever casos;não
+quantos vão chegar tarde no sul;Prever casos;não
+a entrega da ana vai atrasar;Prever casos;não
+que pedidos eu tenho que acompanhar de perto;Prever casos;não
+o pedido do hugo chega na hora;Prever casos;não
+qual a rota de hoje?;Rota do dia;sim
+Mostre Rota do dia com Carla;Rota do dia;sim
+por onde eu começo hoje;Rota do dia;não
+qual o caminho mais curto;Rota do dia;não
+depois da primeira parada vou para onde;Rota do dia;não
+me passa a ordem das visitas;Rota do dia;não
+quem é o último da rota;Rota do dia;não
+quantos km vou rodar;Rota do dia;não
+quantos entregadores preciso amanhã?;Entregadores;sim
+Mostre Entregadores com 2026-12-21;Entregadores;sim
+quanta gente eu preciso;Entregadores;não
+quantos entregadores para sábado;Entregadores;não
+a equipe dá conta;Entregadores;não
+devo chamar mais pessoas;Entregadores;não
+vou precisar de reforço na sexta;Entregadores;não
+Risco de atraso: distância 23 e itens 9;Risco de atraso;sim
+e se a distância for 30?;Risco de atraso;sim
+se chover e a distância for 30;Risco de atraso;não
+um pedido de 25 km no norte atrasaria;Risco de atraso;não
+simula 12 itens com chuva;Risco de atraso;não
+e com 3 itens no centro de manhã;Risco de atraso;não
+quantos pedidos teremos amanhã?;Demanda da semana;sim
+Demanda da semana para 7 dias;Demanda da semana;sim
+como vai ser a semana;Demanda da semana;não
+espero quantos pedidos sexta;Demanda da semana;não
+a demanda vai subir;Demanda da semana;não
+previsão dos próximos 5 dias;Demanda da semana;não
+o movimento vai cair no domingo;Demanda da semana;não
+escreva um aviso para o cliente;Redator de avisos;sim
+redige um recado avisando do atraso;Redator de avisos;não
+faz uma mensagem para a olívia;Redator de avisos;não
+Lembre que segunda é dia de inventário;Memória: guardar;sim
+lembre que o hugo está doente;Memória: guardar;não
+anote que a moto está na oficina;Memória: guardar;não
+não esqueça de ligar para carla;Memória: guardar;não
+guarda que a rua das flores está fechada;Memória: guardar;não
+o que você anotou?;Memória: ler;sim
+o que ficou anotado;Memória: ler;não
+me mostra o que você guardou;Memória: ler;não
+quais recados eu deixei;Memória: ler;não
+quem atende o Norte?;Grafo de conhecimento;sim
+quem entrega no leste;Grafo de conhecimento;não
+a van azul é de quem;Grafo de conhecimento;não
+com o que a carla trabalha;Grafo de conhecimento;não
+o bruno dirige o quê;Grafo de conhecimento;não
+o que você sabe fazer?;Conversar;sim
+oi tudo bem;Conversar;não
+muito obrigado;Conversar;não
+bom dia assistente;Conversar;não

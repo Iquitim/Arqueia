@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,7 +40,11 @@ class No(BaseModel):
     def ajustes(self) -> dict[str, Any]:
         """Os ajustes que mudam o modelo. Os que só orientam a tela, ou ainda estão no padrão antigo, não contam."""
         if self.tipo == "cap_agente":
-            return {k: v for k, v in self.params.items() if k != "exemplos"}
+            return {k: v for k, v in self.params.items() if k not in ("exemplos", "funcao", "quando", "recebe", "devolve")}
+        if self.tipo == "condutor":  # só muda quando ele responde ou pergunta, e não o que foi treinado
+            return {k: v for k, v in self.params.items() if k != "assunto"}
+        if self.tipo == "proxima" and self.params.get("vies", True):  # antes da 0.2.3 havia sempre o viés
+            return {k: v for k, v in self.params.items() if k != "vies"}
         if self.tipo == "midia":
             return {k: v for k, v in self.params.items() if k not in ("quer", "fonte")}
         if self.tipo == "cap_texto":
@@ -51,9 +55,21 @@ class No(BaseModel):
         return {k: v for k, v in self.params.items() if k != "fonte"}
 
 
+class Se(BaseModel):
+    """A condição de um caminho entre agentes. Lista fechada: não há código dentro de um projeto."""
+
+    op: Literal["contem", "igual", "maior", "menor", "opcao", "senao"]
+    valor: str = Field(default="", max_length=200)
+
+
 class Fio(BaseModel):
+    """Entre agentes, o fio também diz a relação, a condição e quantas vezes pode voltar."""
+
     de: str
     para: str
+    rel: Literal["consulta", "passa", "depois"] | None = None
+    se: Se | None = None
+    voltas: int | None = Field(default=None, ge=1, le=50)
 
 
 class Grafo(BaseModel):
@@ -121,9 +137,42 @@ class Grafo(BaseModel):
         """O modelo de linguagem que decide pelo agente. Sem ele, valem só regras."""
         return next((n for n in self.ligados(cap) if n.tipo == "llm" or self.decide(n)), None)
 
+    # ------------------------------------------------------------ agentes entre si
+    def relacao(self, f: Fio) -> str:
+        """Dentro de uma equipe, a forma dela diz a relação. No grafo e fora de equipes, quem diz é o fio."""
+        pai = self.no(f.de).pai
+        if pai is None:
+            return f.rel or "consulta"
+        if self.no(f.de).tipo == "chegada" or self.no(f.para).tipo == "entrega":
+            return "depois"
+        forma = self.no(pai).params["forma"]
+        return {"supervisor": "consulta", "passagem": "passa", "sequencia": "depois"}.get(forma) or f.rel or "depois"
+
+    def agente_de(self, peca: No) -> No | None:
+        """O agente que ocupa este lugar na equipe. Sem o fio até a equipe, o lugar fica vago."""
+        return next((n for n in self.ligados(peca.pai or "") if n.id == peca.params["agente"] and n.tipo == "cap_agente"), None)
+
+    def colegas(self, cap: str) -> dict[str, str]:
+        """Os agentes que este pode chamar, ou a quem pode passar a conversa: nome → bloco. Valem os fios diretos e as equipes de que ele faz parte."""
+        out: dict[str, str] = {}
+        eu = {cap} | {n.id for n in self.nos if n.tipo == "membro" and n.params["agente"] == cap}
+        for f in self.fios:
+            if not {f.de, f.para} & eu or not {self.no(f.de).tipo, self.no(f.para).tipo} <= {"cap_agente", "membro", "membro_fora"}:
+                continue
+            rel = self.relacao(f)
+            outro = f.de if rel == "consulta" and f.para in eu else f.para if rel == "passa" and f.de in eu else None
+            if outro and (n := self.no(outro)) and (n := self.agente_de(n) if n.tipo == "membro" else n):
+                out[n.rotulo] = n.id
+        return out
+
+    def instrumentos(self, cap: str) -> list[str]:
+        """O nome do que está ligado ao agente, sem o núcleo e sem os colegas."""
+        usados = self.usados(cap)
+        return [n.rotulo for n in self.ligados(cap) if n.tipo not in ("llm", "cap_agente") and not self.decide(n)] + [n.rotulo for n in self.filhos(cap) if n.id in usados and n.bloco.sai == "apoio"]
+
     def opcoes(self, cap: str) -> dict[str, str]:
         """O que o agente pode escolher: nome da opção → bloco. A memória tem duas ações."""
-        out = {n.rotulo: n.id for n in self.ligados(cap) if n.tipo != "llm" and not self.decide(n)}
+        out = {n.rotulo: n.id for n in self.ligados(cap) if n.tipo not in ("llm", "cap_agente") and not self.decide(n)} | self.colegas(cap)
         usados = self.usados(cap)
         for n in self.filhos(cap):
             if n.id in usados and n.bloco.sai == "apoio":
@@ -153,7 +202,7 @@ class Grafo(BaseModel):
         fonte = self.fonte(cap)
         corpo = [
             self.no(cap).ajustes,
-            sorted([p.id, p.tipo, p.params, de] for p, de in self.pecas(cap)),
+            sorted([p.id, p.tipo, p.ajustes if p.tipo in ("condutor", "proxima") else p.params, de] for p, de in self.pecas(cap)),
             [fonte.tipo, fonte.ajustes] if fonte else None,
         ]
         return hashlib.sha256(json.dumps(corpo, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -180,7 +229,7 @@ class Grafo(BaseModel):
             n = sum(p.tipo == t for p in filhos)
             if n != 1:
                 falta(cap, f"Falta a peça {BLOCOS[t].nome}." if n == 0 else f"Só pode haver uma peça {BLOCOS[t].nome}.")
-        if out:
+        if out or fam.id == "equipe":  # quem confere os caminhos de uma equipe é ela
             return out
         try:
             pecas = self.pecas(cap)

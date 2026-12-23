@@ -38,11 +38,14 @@ export function recado(texto, acao) {
   clearTimeout(relogio);
   relogio = setTimeout(() => r.classList.add("oculto"), acao ? 7000 : 2500 + texto.length * 45);
 }
+let vez = 0;
+/* O aviso de que uma caixa fechou chega depois, quando a seguinte já pode estar aberta no mesmo lugar. Cada uma só ouve o seu. */
+export function aoFechar(d, f) { const eu = d.dataset.vez, ouve = () => { if (d.open && d.dataset.vez === eu) return; d.removeEventListener("close", ouve); f(); }; d.addEventListener("close", ouve); }
 /* ``montar`` recebe a caixa já aberta, para ligar os botões. */
 export function dialogo(titulo, html, montar, classe = "") {
   const d = $("#dialogo");
   if (d.open) d.close();
-  d.className = classe;
+  d.className = classe; d.dataset.vez = ++vez;
   d.innerHTML = `<div class="linha entre d-cabeca"><h2 id="dialogo-titulo">${esc(titulo)}</h2><button class="icone" data-fechar aria-label="Fechar">${ic("fechar")}</button></div><div class="d-miolo">${html}</div>`;
   $("[data-fechar]", d).onclick = () => d.close();
   d.onclick = (e) => { if (e.target === d) d.close(); };
@@ -53,7 +56,7 @@ export function dialogo(titulo, html, montar, classe = "") {
 export const confirmar = (titulo, texto, sim, perigo = false) => new Promise((r) => {
   let ok = false;
   const d = dialogo(titulo, `<p>${esc(texto)}</p><div class="linha fim"><button class="botao" data-nao>Cancelar</button><button class="botao ${perigo ? "perigo" : "principal"}" data-sim>${esc(sim)}</button></div>`, (q) => { $("[data-nao]", q).onclick = () => q.close(); $("[data-sim]", q).onclick = () => { ok = true; q.close(); }; $("[data-sim]", q).focus(); }, "pequeno");
-  d.addEventListener("close", () => r(ok), { once: true });
+  aoFechar(d, () => r(ok));
 });
 
 /* Dica ao pousar o ponteiro ou o foco em algo com ``data-dica``. */

@@ -1,7 +1,7 @@
 /* Gostei e Não gostei nas respostas do agente, e a aba onde elas são revistas. Nada entra no treino sem a pessoa levar. */
 import { $, $$, api, baixar, esc, ic, num, plural, quando, recado, tentar } from "./base.js";
 import { P } from "./projeto.js";
-import { S, garantir, mudou, treinando } from "./estado.js";
+import { S, garantir, mudou, treinando, usar } from "./estado.js";
 import { ensinar } from "./nucleo.js";
 import { A, C } from "./canvas.js";
 
@@ -44,17 +44,20 @@ export function comFoco(onde, f) {
 }
 
 /* ---------------------------------------------------------------- na conversa */
-const chaveDe = (cap, i) => `${P.id}/${cap}/${i.i}`;
+const chaveDe = (cap, i) => `${P.id}/${cap}/${i.da_linha ? "passo/" : ""}${i.i}`;
+/* Em uma equipe, quem aprende é o agente que respondeu. */
+const donoDe = (cap, i) => (i.equipe || i.da_linha || i.quem === "guardou" ? i.agente ?? (i.quem === "guardou" ? cap : "") : cap);
 export function avaliarHtml(cap, i) {
-  if (!i.pedido) return "";
+  const dono = donoDe(cap, i);
+  if (!i.pedido || !dono || !P.no(dono) || (i.equipe && (i.equipe.passo ?? null) === null)) return "";
   const g = i.avaliou?.gostou, b = (sim, icone, t) => `<button class="icone mini-i" data-avalia="${i.i}" data-sim="${sim}" aria-pressed="${g === sim}" aria-label="${t}" data-dica="${g === sim ? "Desfazer" : t}">${ic(icone)}</button>`;
   const certo = i.avaliou && (i.avaliou.certo_bloco || i.avaliou.certo_valor || i.avaliou.certa_resposta), chave = chaveDe(cap, i);
-  return `<div class="av-botoes">${b(true, "gostei", "Gostei")}${b(false, "naogostei", "Não gostei")}${g === undefined ? "" : `<small class="sec">${certo ? `O certo: ${esc(certo.length > 60 ? `${certo.slice(0, 59)}…` : certo)}` : "Guardado em Avaliações."}</small>`}${g === false && form.de !== chave ? `<button class="elo" data-av-abre="${i.i}">${certo || i.avaliou.motivo ? "Mudar" : "Dizer o que faltou"}</button>` : ""}</div>${formulario(cap, chave, i.opcoes || vista(cap).v?.opcoes)}`;
+  return `<div class="av-botoes">${b(true, "gostei", "Gostei")}${b(false, "naogostei", "Não gostei")}${g === undefined ? "" : `<small class="sec">${certo ? `O certo: ${esc(certo.length > 60 ? `${certo.slice(0, 59)}…` : certo)}` : "Guardado em Avaliações."}</small>`}${g === false && form.de !== chave ? `<button class="elo" data-av-abre="${i.i}">${certo || i.avaliou.motivo ? "Mudar" : "Dizer o que faltou"}</button>` : ""}</div>${formulario(dono, chave, i.opcoes || vista(dono).v?.opcoes)}`;
 }
 export function ligarAvaliar(onde, cap, itens, refaz) {
-  const de = (n) => itens.find((q) => q.i === Number(n)), manda = async (i, x) => { const r = await api(`${raiz(cap)}/avaliar/${i.i}`, { corpo: x }); if (r.avaliou) i.avaliou = r.avaliou; else delete i.avaliou; vista(cap).chave = ""; };
+  const de = (n) => itens.find((q) => q.i === Number(n)), manda = async (i, x) => { const r = await api(`${raiz(cap)}/${i.da_linha ? `passo/${i.i}/avaliar` : `avaliar/${i.i}`}`, { corpo: x }); if (r.avaliou) i.avaliou = r.avaliou; else delete i.avaliou; vista(donoDe(cap, i)).chave = ""; if (i.da_linha) await A.reler(cap); };
   /* As opções vêm com a resposta do SLM. Com LLM ou regras, é preciso perguntar. */
-  const abre = async (i) => { if (!i.opcoes && !vista(cap).v) { await garantir(); vista(cap).v = await api(`${raiz(cap)}/avaliacoes`); } abrirForm(chaveDe(cap, i), i.avaliou); };
+  const abre = async (i) => { const d = donoDe(cap, i); if (!i.opcoes && !vista(d).v) { await garantir(); vista(d).v = await api(`${raiz(d)}/avaliacoes`); } abrirForm(chaveDe(cap, i), i.avaliou); };
   $$("[data-avalia]", onde).forEach((b) => { b.onclick = () => tentar(async () => {
     const i = de(b.dataset.avalia), sim = b.dataset.sim === "true", desfaz = i.avaliou?.gostou === sim;
     await garantir(); await manda(i, { gostou: desfaz ? null : sim });
@@ -65,13 +68,14 @@ export function ligarAvaliar(onde, cap, itens, refaz) {
   }); });
   $$("[data-av-abre]", onde).forEach((b) => { b.onclick = () => tentar(async () => { await abre(de(b.dataset.avAbre)); refaz(); $("[data-motivo]", onde)?.focus({ preventScroll: true }); $("[data-av-form]", onde)?.scrollIntoView({ block: "nearest" }); }); });
   ligarForm(onde, (x) => manda(de(form.de.split("/").at(-1)), x), refaz);
-  $$("[data-ensina-esta]", onde).forEach((b) => { b.onclick = () => { b.disabled = true; tentar(async () => { const r = await levar(cap, [b.dataset.ensinaEsta]); if (r?.slm) await ensinar(r.slm); }).finally(refaz); }; });
-  $$("[data-ver-avaliacoes]", onde).forEach((b) => { b.onclick = () => A.aba("avaliacoes", cap); });
+  $$("[data-ensina-esta]", onde).forEach((b) => { b.onclick = () => { b.disabled = true; tentar(async () => { const r = await levar(b.dataset.dono, [b.dataset.ensinaEsta]); if (r?.slm) await ensinar(r.slm); }).finally(refaz); }; });
+  $$("[data-ver-avaliacoes]", onde).forEach((b) => { b.onclick = () => A.aba("avaliacoes", b.dataset.verAvaliacoes); });
 }
 /* O que ficou de um “Não era isso?”: guardado, e a um clique de ensinar. */
-export function guardouHtml(cap, i, itens) {
+export function guardouHtml(equipe, i, itens) {
+  const cap = donoDe(equipe, i);
   const a = [...itens].reverse().find((q) => q.i < i.i && q.avaliou?.certo_bloco)?.avaliou, slm = P.nucleo(cap), foi = a && levadas.has(a.id);
-  return `<div class="av-guardou">${ic("certo")}<span>Guardei nas avaliações: ${esc(i.texto)}${i.reservado ? " Este ficou reservado para a prova, e ele não vai estudar." : ""}</span>${a && !i.reservado && !foi && nucleoDe(cap) === "slm" && !treinando(slm.id) ? `<button class="botao mini-b" data-ensina-esta="${a.id}" data-dica="Leva esta correção para os exemplos e treina de novo">${ic("tocar")}Ensinar agora</button>` : ""}<button class="elo" data-ver-avaliacoes>Ver avaliações</button></div>`;
+  return `<div class="av-guardou">${ic("certo")}<span>Guardei nas avaliações: ${esc(i.texto)}${i.reservado ? " Este ficou reservado para a prova, e ele não vai estudar." : ""}</span>${a && !i.reservado && !foi && nucleoDe(cap) === "slm" && !treinando(slm.id) ? `<button class="botao mini-b" data-ensina-esta="${a.id}" data-dono="${cap}" data-dica="Leva esta correção para os exemplos e treina de novo">${ic("tocar")}Ensinar agora</button>` : ""}<button class="elo" data-ver-avaliacoes="${cap}">Ver avaliações</button></div>`;
 }
 
 /* ---------------------------------------------------------------- levar para o treino */
@@ -102,6 +106,13 @@ function provaHtml(p) {
   const vs = p.versoes.sort((a, b) => a.n - b.n), uso = vs.find((v) => v.uso), antes = vs.find((v) => uso && v.n < uso.n), nova = vs.find((v) => uso && v.n > uso.n), diz = (t, v) => (v ? `<span>${t} (versão ${v.n}): <b>${num(v.certos, 0)} de ${num(p.total, 0)}</b></span>` : "");
   return `<div class="av-prova"><b>Pedidos reais que ele não estudou</b>${diz("Antes", antes)}${diz("Agora", uso)}${diz("Pronta, sem uso", nova)}</div>`;
 }
+/* Há uma versão mais nova sem uso: o que ela ganha e o que perde, pedido a pedido. */
+function trocaHtml(k) {
+  if (!k) return "";
+  const lista = (t, l) => (l.length ? `<details><summary>${t}</summary><ul>${l.map(([p, u]) => `<li>${esc(curto(p))} <small class="sec">${esc(u)}</small></li>`).join("")}</ul></details>` : "");
+  const diz = !k.total ? "Não há pedidos em comum entre as provas das duas versões, então não dá para dizer qual é melhor." : `Nos mesmos ${num(k.total, 0)} pedidos, que nenhuma das duas estudou, a versão ${k.de}, em uso, acerta <b>${num(k.antes, 0)}</b>, e a ${k.para} acerta <b>${num(k.depois, 0)}</b>.${k.acaso && k.antes !== k.depois ? " A diferença é pequena e pode ser acaso." : ""}`;
+  return `<section class="av-troca"><b>A versão ${k.para} está pronta, mas sem uso</b><p>${diz}</p>${lista(`Passou a acertar ${num(k.melhorou.length, 0)}`, k.melhorou)}${lista(`Passou a errar ${num(k.piorou.length, 0)}`, k.piorou)}<div class="linha"><button class="botao mini-b" data-troca-usa="${k.para}">Usar a versão ${k.para}</button></div></section>`;
+}
 function promptHtml(cap, p) {
   const liga = !!P.no(cap).params.exemplos, custo = Math.round(p.letras / 3.5);
   return `<label class="av-prompt"><input type="checkbox" role="switch" data-exemplos-llm ${liga ? "checked" : ""}><span><b>Usar as respostas certas como exemplos no prompt</b><small class="sec">${p.exemplos ? `${plural(p.exemplos, "exemplo", "exemplos")}, cerca de ${num(custo, 0)} tokens a mais em cada pedido.` : "Ainda não há resposta aprovada nem escrita por você."} O LLM não é treinado: ele só lê os exemplos antes de responder.</small></span></label>`;
@@ -112,10 +123,11 @@ function linhaHtml(cap, a, v, m) {
 }
 function pintarAba(c, cap) {
   const m = vista(cap), v = m.v, l = v.itens.filter(FILTROS[m.filtro][1]), podem = v.itens.filter((a) => a.certo && !a.usado), marcadas = podem.filter((a) => m.marcadas.has(a.id)), slm = v.nucleo === "slm" && P.nucleo(cap), falta = slm && S.sit[slm.id] && !S.sit[slm.id].salva && !S.sit[slm.id].problemas.length && !treinando(slm.id), desce = c.scrollTop;
-  if (!v.itens.length) { c.innerHTML = `<div class="d-vazio"><p>Marque <b>Gostei</b> ou <b>Não gostei</b> nas respostas de ${esc(P.nomeDe(P.no(cap)))}, e elas aparecem aqui para você rever.</p><button class="botao principal" data-vai-conversa>${ic("fala")}Conversar</button></div>`; $("[data-vai-conversa]", c).onclick = () => A.aba("conversa", cap); return; }
+  const ligarTroca = () => { const b = $("[data-troca-usa]", c); if (b) b.onclick = () => tentar(async () => { await usar(slm.id, Number(b.dataset.trocaUsa)); await painel(c, cap); }); };
+  if (!v.itens.length) { c.innerHTML = `${trocaHtml(v.troca)}<div class="d-vazio"><p>Marque <b>Gostei</b> ou <b>Não gostei</b> nas respostas de ${esc(P.nomeDe(P.no(cap)))}, e elas aparecem aqui para você rever.</p><button class="botao principal" data-vai-conversa>${ic("fala")}Conversar</button></div>`; $("[data-vai-conversa]", c).onclick = () => A.aba("conversa", cap); ligarTroca(); return; }
   const texto = { slm: "O bloco certo de cada pedido vira exemplo para o SLM estudar. Nada vai para o treino sem você levar.", llm: "Um LLM aberto não é treinado aqui, mas pode ler as respostas certas como exemplos." }[v.nucleo] || "Sem núcleo, não há o que treinar. As avaliações ficam guardadas para quando houver.";
   c.innerHTML = `<div class="avaliacoes"><div class="linha entre"><div class="segmento" role="group" aria-label="Filtro">${Object.entries(FILTROS).filter(([k]) => k !== "novas" || slm).map(([k, [nome, f]]) => `<button data-filtro="${k}" aria-pressed="${k === m.filtro}">${nome} <small>${v.itens.filter(f).length}</small></button>`).join("")}</div><span class="linha junta">${slm ? `<button class="botao mini-b ${podem.length ? "principal" : ""}" data-leva ${podem.length ? "" : "disabled"}>${ic("subir")}${marcadas.length ? `Levar ${plural(marcadas.length, "escolhida", "escolhidas")} para o treino` : podem.length ? `Levar todas para o treino (${podem.length})` : "Todas já foram levadas"}</button>${falta ? `<button class="botao mini-b" data-treina-av>${ic("tocar")}Treinar e usar</button>` : ""}` : ""}<button class="botao mini-b" data-csv>${ic("baixar")}CSV</button>${m.marcadas.size ? `<button class="botao mini-b" data-exclui-marcadas>${ic("lixo")}Excluir ${m.marcadas.size}</button>` : ""}</span></div>
-    <p class="sec">${texto}</p>${provaHtml(v.prova)}${v.nucleo === "llm" ? promptHtml(cap, v.prompt) : ""}
+    <p class="sec">${texto}</p>${trocaHtml(v.troca)}${provaHtml(v.prova)}${v.nucleo === "llm" ? promptHtml(cap, v.prompt) : ""}
     <div class="rolavel"><table class="compacta"><thead><tr><th></th><th>Pedido</th><th>O que ele fez</th><th></th><th>O certo</th><th>${v.nucleo === "slm" ? "Treino" : "Uso"}</th><th></th></tr></thead><tbody>${l.slice(0, m.mostra).map((a) => linhaHtml(cap, a, v, m)).join("") || '<tr><td colspan="7" class="sec">Nenhuma com este filtro.</td></tr>'}</tbody></table></div>${l.length > m.mostra ? `<button class="botao mini-b" data-mais-av>Mostrar mais ${Math.min(100, l.length - m.mostra)}</button>` : ""}</div>`;
   c.scrollTop = desce;
   const refaz = () => comFoco(c, () => pintarAba(c, cap)), q = (s, f) => { const b = $(s, c); if (b) b.onclick = () => f(b); }, um = (i) => v.itens.find((a) => a.id === i), denovo = () => { m.chave = ""; return painel(c, cap); };
@@ -139,6 +151,7 @@ function pintarAba(c, cap) {
     m.marcadas.clear(); await denovo();
     recado(`${plural(r.estudo, "avaliação foi", "avaliações foram")} para os exemplos${r.prova ? `, e ${num(r.prova, 0)} para a prova` : ""}. Falta treinar.`, r.slm && r.estudo ? { nome: "Treinar e usar", faz: () => tentar(() => ensinar(r.slm)) } : undefined);
   }).finally(() => { b.disabled = false; }); });
+  ligarTroca();
   q("[data-treina-av]", () => tentar(() => ensinar(slm.id)));
   const e = $("[data-exemplos-llm]", c); if (e) e.onchange = () => { P.guardar(); P.no(cap).params.exemplos = e.checked; mudou(); };
 }

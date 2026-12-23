@@ -138,3 +138,4 @@
   .cat-baixas .sec { display: none; }
 }
 @media (max-width: 760px) { .cat-colunas { grid-template-columns: 1fr; } .cat-menu { display: none; } .com-item .cat-detalhe, .com-item .cat-meio { grid-column: 1; } .cat-topo h1 { display: none; } }
+.relatorio { width: 100%; font: 13px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }

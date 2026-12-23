@@ -163,7 +163,7 @@ def _de_modelo(n: No, m: Any) -> Ferramenta:
         props = {p["coluna"]: {"type": "number"} if p["tipo"] == "numero" else {"type": "string", "enum": p["valores"]} for p in m.modelo["preparo"]}
         return Ferramenta(nome_tecnico("prever", n.rotulo), n.id, n.rotulo, f"Prevê {m.modelo['alvo']} para um caso novo, descrito no pedido, que não precisa estar em nenhuma tabela. Passe só o que o pedido disser: o que faltar recebe o valor típico.", _esquema(props), lambda a: _prever(m, a), "caso", dado=m)
     if m.fam == "serie":
-        return Ferramenta(nome_tecnico("prever", n.rotulo), n.id, n.rotulo, f"Diz a previsão para os próximos períodos, até {len(m.modelo['frente'])}.", _esquema({"periodos": {"type": "integer", "minimum": 1}}), lambda a: _serie(m, a), "serie", dado=m)
+        return Ferramenta(nome_tecnico("prever", n.rotulo), n.id, n.rotulo, f"Diz a previsão de {m.modelo['nomes_frente'][0]} a {m.modelo['nomes_frente'][-1]}, com a data de cada valor. Para um dia só, use a linha da data dele.", _esquema({"dia": {"type": "string", "enum": [str(q) for q in m.modelo["nomes_frente"]]}, "periodos": {"type": "integer", "minimum": 1, "maximum": len(m.modelo["frente"])}}), lambda a: _serie(m, a), "serie", dado=m)
     return Ferramenta(nome_tecnico("escrever", n.rotulo), n.id, n.rotulo, "Continua um texto com o modelo pequeno treinado aqui. Ele escreve no estilo do que estudou, e pode inventar.", _esquema({"comeco": {"type": "string"}}, ("comeco",)), lambda a: f"{a.get('comeco', '')} {continuar(m, str(a.get('comeco', '')), 60, 0.4, 7)}", "texto", dado=m)
 
 
@@ -207,7 +207,7 @@ def montar(pid: str, g: Grafo, cap: str, fluxo: Fluxo, mudar: Callable[[str, dic
     """(ferramentas de dentro da Arqueia, avisos). As de fora são abertas depois, com permissão."""
     out, avisos = [], []
     for n in g.ligados(cap):
-        if n.tipo == "llm" or g.decide(n):  # é o núcleo, e não uma ferramenta
+        if n.tipo in ("llm", "cap_agente") or g.decide(n):  # o núcleo e os colegas não são ferramentas daqui
             continue
         try:
             if n.bloco.familia:

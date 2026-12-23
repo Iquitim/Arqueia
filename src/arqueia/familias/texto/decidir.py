@@ -2,12 +2,15 @@
 
 Cada opção é um token especial do vocabulário. A sequência é ``pedido → [opção]``, e a única posição que conta no erro
 é a da opção. Por isso o softmax sobre esses tokens já é a chance de cada escolha.
+
+Quem decide é um comitê: três redes de mesmo desenho, com sementes diferentes, e vale a média das chances. Uma rede só
+oscila muito com o sorteio. Os modelos de uma rede, feitos antes da 0.2.3, continuam valendo.
 """
 
 from __future__ import annotations
 
 import hashlib
-import unicodedata
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -16,6 +19,7 @@ from arqueia.dominio.entradas import COLUNAS_DECISAO, MIN_EXEMPLOS, MIN_JEITOS
 from arqueia.dominio.receita import OMITE_DECISOES
 from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia
+from arqueia.familias.texto import assunto
 from arqueia.familias.texto.amostragem import softmax
 from arqueia.familias.texto.modelo import ModeloTexto
 from arqueia.familias.texto.pedacos import Dicionario
@@ -23,6 +27,9 @@ from arqueia.familias.texto.treino import Corpus
 
 SEPARA = "→"
 CONVERSAR = "Conversar"
+FORA = assunto.FORA
+SEM_BLOCO = (CONVERSAR, FORA)  # opções que não usam bloco nenhum
+COMITE = 3  # redes com sementes diferentes, que decidem pela média (specs/008, pesquisa)
 CORRECAO = "correção"
 COLUNAS = COLUNAS_DECISAO
 ACERTO = "acerto"  # a pessoa gostou da escolha
@@ -43,7 +50,7 @@ def linhas(t: Tabela) -> list[Linha]:
 
 def limpar(texto: str) -> str:
     """Minúsculas e sem acentos: “Quais vão atrasar?” e “quais vao atrasar” são o mesmo pedido."""
-    return "".join(c for c in unicodedata.normalize("NFD", str(texto).lower()) if not unicodedata.combining(c)).replace("?", " ").replace("!", " ").strip()
+    return assunto.simples(texto).replace("?", " ").replace("!", " ").strip()
 
 
 def _grupo(l: Linha) -> str:
@@ -104,32 +111,40 @@ def corpus(linhas: list[Linha], modo: str, vocabulario: int, contexto: int, base
         return out
 
     a, b, c = (fileiras(p) for p in partes)
-    return Corpus(a, b, c, vocab=len(dic.lista), fileiras=True, dic=dic, rotulo0=sep + 1, omite=OMITE_DECISOES / 100), {"rotulos": rotulos, "sep": sep, "exemplos": [len(p) for p in partes]}, partes
+    return Corpus(a, b, c, vocab=len(dic.lista), fileiras=True, dic=dic, rotulo0=sep + 1, omite=OMITE_DECISOES / 100), {"rotulos": rotulos, "sep": sep, "exemplos": [len(p) for p in partes], "assunto": sorted(assunto.raizes(l[0] for p in partes for l in p if l[1] != FORA))}, partes
 
 
-def chances(m: ModeloTexto, dic: Dicionario, d: dict[str, Any], texto: str, vale: set[str] | None = None) -> dict[str, Any]:
-    """A chance de cada opção. ``vale``: só as que existem agora; as outras saem antes do softmax."""
+def chances(redes: ModeloTexto | Sequence[ModeloTexto], dic: Dicionario, d: dict[str, Any], texto: str, vale: set[str] | None = None) -> dict[str, Any]:
+    """A chance de cada opção. ``vale``: só as que existem agora; as outras saem antes do softmax. Com várias redes, vale a média."""
+    redes = [redes] if isinstance(redes, ModeloTexto) else redes
+    m = redes[0]
     ids = codificar(dic, texto, m.contexto, d["sep"])
-    z = m.ida(np.array([ids], np.int64))[0, -1, d["sep"] + 1 :].astype(np.float64)
+    z = np.stack([q.ida(np.array([ids], np.int64))[0, -1, d["sep"] + 1 :] for q in redes]).astype(np.float64)
     fora = [i for i, r in enumerate(d["rotulos"]) if vale is not None and r not in vale]
-    if len(fora) == len(z):
+    if len(fora) == z.shape[1]:
         return {"opcoes": [], "desconhecidas": [], "sabe": 0.0}
-    z[fora] = -np.inf
-    p = softmax(z[None])[0]
+    z[:, fora] = -np.inf
+    p = softmax(z).mean(0)
     ordem = [i for i in np.argsort(-p, kind="stable") if i not in fora]
     ps = dic.cortar(limpar(texto))[: m.contexto - 1]
     novas = [q for q, i in zip(ps, ids, strict=False) if i == 0]
     return {"opcoes": [[d["rotulos"][i], round(float(p[i]), 4)] for i in ordem], "desconhecidas": list(dict.fromkeys(novas))[:8], "sabe": 1 - len(novas) / max(1, len(ps))}
 
 
-def prova(m: ModeloTexto, dic: Dicionario, d: dict[str, Any], linhas: list[Linha]) -> dict[str, Any]:
-    """Pedidos que ele nunca estudou, um por um."""
-    casos = []
+def conhecidas(dic: Dicionario, d: dict[str, Any]) -> set[str]:
+    """As palavras do assunto que o modelo estudou. Os de antes da 0.2.3 não guardavam a lista: vale o vocabulário deles."""
+    return set(d["assunto"]) if "assunto" in d else assunto.raizes(dic.lista[1 : d["sep"]])
+
+
+def prova(redes: ModeloTexto | Sequence[ModeloTexto], dic: Dicionario, d: dict[str, Any], linhas: list[Linha]) -> dict[str, Any]:
+    """Pedidos que ele nunca estudou, um por um. ``d["prova"]`` guarda todas as respostas, para comparar versões pedido a pedido."""
+    casos, d["prova"] = [], []
     for p, r, _ in linhas:
-        o = chances(m, dic, d, p)["opcoes"][0]
+        o = chances(redes, dic, d, p)["opcoes"][0]
         casos.append({"comeco": p, "escreveu": f"{o[0]}, {100 * o[1]:.0f}%", "certo": o[0] == r, "era": r})
+        d["prova"].append([p, r, o[0]])
     casos.sort(key=lambda q: q["certo"])
     return {"certos": sum(q["certo"] for q in casos), "total": len(casos), "casos": casos[:12]}
 
 
-__all__ = ["ACERTO", "COLUNAS", "CONVERSAR", "CORRECAO", "PROVA", "chances", "codificar", "corpus", "limpar", "linhas", "prova"]
+__all__ = ["ACERTO", "COLUNAS", "COMITE", "CONVERSAR", "CORRECAO", "FORA", "PROVA", "SEM_BLOCO", "chances", "codificar", "conhecidas", "corpus", "limpar", "linhas", "prova"]

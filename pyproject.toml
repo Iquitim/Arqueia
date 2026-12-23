@@ -1,6 +1,6 @@
 [project]
 name = "arqueia"
-version = "0.2.2"
+version = "0.2.3"
 description = "Laboratório visual e local de inteligência artificial, em português."
 readme = "README.md"
 license = "Apache-2.0"
@@ -10,11 +10,14 @@ dependencies = [
     "httpx>=0.28",
     "lebre>=0.4.2,<0.5",
     "numpy>=2.3",
+    "onnx>=1.20",
+    "onnxruntime>=1.23",
     "openpyxl>=3.1",
     "pillow>=12",
     "pydantic>=2.12",
     "python-multipart>=0.0.20",
     "pywebview>=6",
+    "pyyaml>=6.0.5",
     "scikit-learn>=1.7",
     "scipy>=1.16",
     "threadpoolctl>=3.6",
@@ -39,6 +42,7 @@ packages = ["src/arqueia"]
 testpaths = ["tests"]
 pythonpath = ["tests"]
 addopts = "-q --basetemp=build/testes -p no:cacheprovider"
+faulthandler_timeout = 90  # um teste parado mostra onde parou
 
 [tool.ruff]
 line-length = 120
@@ -57,3 +61,4 @@ max-complexity = 15
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "B"]
 "empacotar/**" = ["S603"]
+"src/arqueia/frameworks/textos/**" = ["S310"]  # endereços deste computador, em arquivos que vão para o projeto da pessoa

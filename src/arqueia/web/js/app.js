@@ -19,6 +19,10 @@ import * as explorar from "./explorar/explorar.js";
 import * as janelas from "./janelas/janela.js";
 import * as abas from "./abas.js";
 import { comparar } from "./explorar/comparar.js";
+import { usarFora } from "./usar-fora/tela.js";
+import * as servico from "./usar-fora/servico.js";
+import * as codigo from "./codigo/vista.js";
+import { importar } from "./codigo/importar.js";
 import * as catalogo from "./abertos/casca.js";
 import "./abertos/modelos.js";
 import "./abertos/dados.js";
@@ -36,7 +40,7 @@ function topo() {
   if (document.activeElement !== campo) { campo.value = P.nome; campo.style.width = `${Math.max(9, P.nome.length + 2)}ch`; }
   salvo();
 }
-function selecionou() { C.desenhar(); topo(); lista.pintar(); detalhes.pintar(); doca.focar(); }
+function selecionou() { C.desenhar(); topo(); lista.pintar(); detalhes.pintar(); doca.focar(); codigo.destacar(true); }
 ouvir("selecao", (clique) => { if (clique) doca.focar(true); selecionou(); });
 ouvir("grafo", () => { C.desenhar(); topo(); doca.envelhecer(); if (doca.aba() === "resultado") doca.pintar(); });
 ouvir("situacao", () => { C.desenhar(); topo(); detalhes.pintar(); if (doca.aba() !== "versoes") doca.pintar(); });
@@ -103,6 +107,8 @@ Object.assign(A, {
   treinar(cap) { if (!rapido(cap)) A.aba("treino", cap); return tentar(() => treinar(cap)); },
   personalizar: (cap) => tentar(async () => { await garantir(); P.sel = cap; P.selFio = null; selecionou(); await explorar.personalizar(cap); }),
   catalogo: (qual, op) => tentar(() => catalogo.abrir(qual, op)),
+  usarFora: (id, v) => tentar(() => usarFora(id, v)),
+  codigo: (id) => tentar(() => codigo.abrir(id)),
   ajustar: (modelo, no) => tentar(() => ajustar(modelo, no)),
   comparar: (cap, a, b) => tentar(() => comparar(cap, a, b)),
   explorar(cap, peca, qual) {
@@ -137,9 +143,12 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => { i
 const TAMANHO = { maior: ["Aumentar a interface", "mais", () => tamanho.mudar(1), "Ctrl +"], menor: ["Diminuir a interface", "menos", () => tamanho.mudar(-1), "Ctrl −"], normal: ["Tamanho normal da interface", "ajustar", () => tamanho.mudar(0), "Ctrl 0"] };
 const ACOES = {
   salvar: ["Salvar", "salvar", () => arquivo.salvar()], salvar_como: ["Salvar como…", "salvar", () => arquivo.salvar(true)], abrir_arquivo: ["Abrir arquivo…", "pasta", arquivo.abrirArquivo], ...TAMANHO,
-  menu_arquivo: ["Arquivo", "desce", () => paineis.menu($("[data-acao=menu_arquivo]"), [{ nome: "Salvar", ic: "salvar", tecla: "Ctrl S", faz: () => arquivo.salvar() }, { nome: "Salvar como…", ic: "salvar", tecla: "Ctrl Shift S", faz: () => arquivo.salvar(true) }, null, { nome: "Abrir arquivo…", ic: "pasta", tecla: "Ctrl Shift O", faz: arquivo.abrirArquivo }])],
+  menu_arquivo: ["Arquivo", "desce", () => paineis.menu($("[data-acao=menu_arquivo]"), [{ nome: "Salvar", ic: "salvar", tecla: "Ctrl S", faz: () => arquivo.salvar() }, { nome: "Salvar como…", ic: "salvar", tecla: "Ctrl Shift S", faz: () => arquivo.salvar(true) }, null, { nome: "Abrir arquivo…", ic: "pasta", tecla: "Ctrl Shift O", faz: arquivo.abrirArquivo }, { nome: "Importar projeto de agentes…", ic: "codigo", faz: importar }])],
   modelos: ["Modelos abertos", "agente", () => A.catalogo("modelos")], dados_abertos: ["Dados abertos", "globo", () => A.catalogo("dados")],
   catalogo: ["Catálogo", "globo", () => A.catalogo(lembrar("catalogo") || "modelos")],
+  codigo: ["Código em um framework de agentes", "codigo", () => { const c = [P.no(P.sel), P.capsulas().find((q) => q.tipo === "cap_equipe"), P.capsulas().find(P.conversa)].find((q) => q && P.conversa(q)); if (c) A.codigo(c.id); else recado("Este projeto ainda não tem um agente. Acrescente um agente ou uma equipe para ver o código."); }],
+  importar: ["Importar projeto de agentes", "codigo", importar],
+  servico: ["Serviço local", "fora", () => tentar(servico.abrir)],
   executar: ["Executar o fluxo", "tocar", () => tentar(executar)], galeria: ["Projetos e exemplos", "pasta", A.galeria], manual: ["Manual", "ajuda", () => manual()], busca: ["Buscar", "lupa", () => buscar(Object.entries(ACOES).filter(([k]) => !["busca", "exibir", "menu_arquivo", "catalogo"].includes(k)).map(([, [nome, i, faz]]) => ({ nome, sub: "ação", ic: i, faz })).concat(exibir.acoes().map((a) => ({ ...a, sub: "exibir" }))))],
   exibir: ["Exibir", "janela", () => exibir.abrirMenu($("[data-acao=exibir]"), { organizar: () => ACOES.arrumar[2](), tamanhos: Object.values(TAMANHO).map(([nome, i, faz, tecla]) => ({ nome, ic: i, faz, tecla })) })], foco: ["Modo foco", "foco", paineis.alternarFoco], padrao: ["Voltar painéis ao padrão", "desfazer", paineis.padrao], tema: ["Trocar tema", "lua", () => trocarTema()],
   desfazer: ["Desfazer", "desfazer", () => voltar(P.desfazer)], refazer: ["Refazer", "refazer", () => voltar(P.refazer)], mais: ["Aproximar", "mais", () => C.zoom(1.2)], menos: ["Afastar", "menos", () => C.zoom(1 / 1.2)], tudo: ["Ver tudo", "ajustar", () => C.enquadrar(null)],
@@ -170,8 +179,8 @@ document.addEventListener("arqueia-fechar", () => { garantir().catch(() => {}); 
 /* ---------------------------------------------------------------- começo */
 async function comecar() {
   $$("[data-acao]").forEach((b) => { if (b.dataset.ic) b.innerHTML = ic(b.dataset.ic) + b.innerHTML; b.onclick = ACOES[b.dataset.acao][2]; });
-  botaoTema(); tamanho.comecar(); ligarDicas(); paineis.montar($("#estudio"));
-  C.montar($("#canvas")); lista.montar($("[data-painel=blocos]")); detalhes.montar($("[data-painel=detalhes]")); doca.montar($("[data-painel=doca]")); explorar.montar($("#explorar")); janelas.montar($("#app"));
+  botaoTema(); servico.comecar(); tamanho.comecar(); ligarDicas(); paineis.montar($("#estudio"));
+  C.montar($("#canvas")); lista.montar($("[data-painel=blocos]")); detalhes.montar($("[data-painel=detalhes]")); doca.montar($("[data-painel=doca]")); explorar.montar($("#explorar")); janelas.montar($("#app")); codigo.montar($("#codigo"));
   const campo = $("#projeto-nome");
   campo.onchange = () => renomear(campo.value).then(topo); campo.onkeydown = (e) => { if (e.key === "Enter") campo.blur(); };
   Object.assign(cat, await api("/catalogo"));

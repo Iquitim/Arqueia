@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import socket
 import sys
 import time
@@ -54,6 +55,7 @@ def preparar(app, pasta):
     ab.maquina = lambda _=False: m
     ab.baixas = Baixas(cliente_de(entrega))
     ab.conversar = conversar
+    ab.motor.conversar = lambda *a, **x: conversar(None, [{"content": ""}])  # a medida de onde rodar
     lab.dados_abertos = Dados(cliente_de(origem))
     # O menor do catálogo fica do tamanho do arquivo de mentira.
     fichas.arquivos()["qwen35-08b"]["arquivos"][0].update(tamanho=len(DADO), sha256=hashlib.sha256(DADO).hexdigest())
@@ -74,6 +76,7 @@ def preparar(app, pasta):
 if __name__ == "__main__":
     s = socket.create_server(("127.0.0.1", 0))
     pasta = Path(sys.argv[1])
+    os.environ.setdefault("ARQUEIA_HOJE", "2026-12-22")
     app = criar(Pastas(pasta), chave="teste")
     preparar(app, pasta)
     json.dumps(app.state.lab.abertos.ver())

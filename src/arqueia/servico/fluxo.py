@@ -44,7 +44,7 @@ class Fluxo:
             if not no.params["arquivo"]:
                 raise ErroArqueia(f"{no.rotulo} ainda está sem dados. Clique no bloco e escolha um arquivo.")
             return Saida("pronto", {"tipo": "dados"})
-        if fam == "agente":
+        if fam in ("agente", "equipe"):
             return Saida("pronto para conversar", {"tipo": "agente"})
         if fam:
             if fam in RAPIDAS and no.id not in self.m.dep.ler(pid)["usos"]:

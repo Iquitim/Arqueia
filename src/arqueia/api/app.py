@@ -16,10 +16,22 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from arqueia import __version__
-from arqueia.api import rotas_abertos, rotas_agente, rotas_arquivo, rotas_dados, rotas_modelos, rotas_projetos
+from arqueia.api import (
+    rotas_abertos,
+    rotas_agente,
+    rotas_arquivo,
+    rotas_dados,
+    rotas_frameworks,
+    rotas_levar,
+    rotas_modelos,
+    rotas_projetos,
+)
 from arqueia.config import Pastas
 from arqueia.erros import ErroArqueia
+from arqueia.frameworks.estudio import Estudio
 from arqueia.servico.laboratorio import Laboratorio
+from arqueia.servico.levar_ajuste import LevarAjuste
+from arqueia.servir.porta import Servico
 
 CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 CABECALHOS = [(b"content-security-policy", CSP.encode()), (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer"), (b"cross-origin-resource-policy", b"same-origin"), (b"x-frame-options", b"DENY")]
@@ -76,6 +88,10 @@ def criar(pastas: Pastas, chave: str | None = None) -> FastAPI:
     chave = chave or secrets.token_urlsafe(32)
     app = FastAPI(title="Arqueia", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.lab, app.state.chave = Laboratorio(pastas), chave
+    app.state.servico, app.state.levar_ajuste = Servico(app.state.lab, pastas.raiz), LevarAjuste(app.state.lab.ajustes)
+    app.state.lab.ao_fechar.append(app.state.servico.desligar)
+    servico = app.state.servico
+    app.state.frameworks = Estudio(app.state.lab, lambda pid: {o.no: o.nome for o in servico.oferece() if o.pid == pid and not o.impede})
     app.add_middleware(Porteiro, chave=chave)
 
     @app.exception_handler(ErroArqueia)
@@ -99,7 +115,7 @@ def criar(pastas: Pastas, chave: str | None = None) -> FastAPI:
         r.set_cookie(COOKIE, chave, httponly=True, samesite="strict", path="/")
         return r
 
-    for m in (rotas_projetos, rotas_dados, rotas_arquivo, rotas_modelos, rotas_agente, rotas_abertos):
+    for m in (rotas_projetos, rotas_dados, rotas_arquivo, rotas_modelos, rotas_agente, rotas_abertos, rotas_levar, rotas_frameworks):
         app.include_router(m.rotas, prefix="/api")
     app.mount("/", StaticFiles(directory=Path(str(files("arqueia") / "web")), html=True))
     return app

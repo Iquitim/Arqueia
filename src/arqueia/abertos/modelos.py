@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import shutil
 import threading
@@ -20,6 +21,9 @@ from arqueia.erros import ErroArqueia
 CASA = "https://huggingface.co"
 ABERTO, PROPRIO = "aberto:", "gguf:"
 MOVER = "mudar-pasta"
+PROCESSADOR = "processador"
+PEQUENO = 10**9  # até este tamanho, abrir duas vezes é rápido, e o processador pode ganhar da placa
+MEDIDA = [{"role": "user", "content": "Conte de um até trinta, por extenso."}]
 MINIMO_MEDIDO = 24  # com menos tokens que isto, a velocidade medida engana
 
 
@@ -33,7 +37,7 @@ class Preferencias:
 
     def __init__(self, arquivo: Path) -> None:
         self.arquivo, self.trava = arquivo, threading.RLock()
-        vazio = {"pasta": None, "favoritos": [], "medidos": {}, "proprios": {}}
+        vazio = {"pasta": None, "favoritos": [], "medidos": {}, "onde": {}, "proprios": {}}
         try:
             lido = aq.ler_json(arquivo) if arquivo.is_file() else {}
         except ErroArqueia:
@@ -212,12 +216,39 @@ class Abertos:
 
     # ------------------------------------------------------------ usar
     def pedido(self, ref: str, adaptador: Path | None = None) -> Pedido:
-        caminho, placa = self.caminho(ref), self.maquina().placa
+        caminho, m = self.caminho(ref), self.maquina()
+        onde = self.pref.d["onde"].get(ref)
+        if onde == PROCESSADOR:
+            return Pedido(caminho, adaptador, None)
+        # A escolha guarda o nome da placa: se ela foi trocada, a medida antiga não vale.
+        placa = next((p for p in m.placas if p.nome == onde), m.placa)
         return Pedido(caminho, adaptador, placa.id if placa else None)
+
+    def _medir_onde(self, ref: str, cancelou: Callable[[], bool] = lambda: False) -> None:
+        """Pede a mesma frase à placa e ao processador, e guarda o mais rápido. Sem placa dedicada, a integrada também disputa."""
+        m, caminho, ritmos = self.maquina(), self.caminho(ref), {}
+        placa = m.placa or max(m.placas, key=lambda p: p.memoria, default=None)
+        if placa is None:
+            return
+        for nome, onde in ((placa.nome, placa.id), (PROCESSADOR, None)):
+            with contextlib.suppress(ErroArqueia):  # se um dos dois não abre o modelo, vale o outro
+                r = self.motor.conversar(Pedido(caminho, None, onde), MEDIDA, maximo=48, temperatura=0.0, cancelou=cancelou)
+                if r["cancelado"]:
+                    return
+                if r["ritmo"] and (r["uso"].get("completion_tokens") or 0) >= MINIMO_MEDIDO and not (onde and caminho in self.motor.sem_placa):
+                    ritmos[nome] = float(r["ritmo"])
+        if ritmos:
+            self.pref.d["onde"][ref] = max(ritmos, key=lambda k: ritmos[k])
+            self.pref.gravar()
+
+    def _falta_medir(self, ref: str) -> bool:
+        return ref not in self.pref.d["onde"] and self.maquina().placa is not None and self.caminho(ref).stat().st_size <= PEQUENO
 
     def conversar(self, ref: str, falas: list[dict[str, Any]], ferramentas: list[dict[str, Any]] | None = None, *, adaptador: Path | None = None, no_treino: bool = False, medir: bool = False, **x: Any) -> dict[str, Any]:
         if self.ocupado() and not no_treino:
             raise ErroArqueia("Há um fine-tuning em andamento, e ele precisa da memória toda. Espere terminar para conversar com um modelo aberto.")
+        if not adaptador and not no_treino and self._falta_medir(ref):
+            self._medir_onde(ref, x.get("cancelou", lambda: False))
         r = self.motor.conversar(self.pedido(ref, adaptador), falas, ferramentas, **x)
         if r["ritmo"] and (r["uso"].get("completion_tokens") or 0) >= MINIMO_MEDIDO:
             # Na conversa, vale a melhor: outro programa ocupando a placa não rebaixa o selo. O botão Testar mede de novo.
@@ -229,6 +260,7 @@ class Abertos:
 
     def testar(self, ref: str) -> dict[str, Any]:
         """Uma resposta de verdade, para medir a velocidade neste computador."""
-        t = time.monotonic()
+        self._medir_onde(ref)
+        t, onde = time.monotonic(), self.pref.d["onde"].get(ref)
         r = self.conversar(ref, [{"role": "user", "content": "Explique em duas frases, em português, o que é um modelo de linguagem."}], maximo=400, medir=True)
-        return {"texto": r["texto"] or "Ele usou todo o espaço raciocinando e não chegou a responder.", "ritmo": r["ritmo"], "segundos": time.monotonic() - t, "avisos": r["avisos"]}
+        return {"texto": r["texto"] or "Ele usou todo o espaço raciocinando e não chegou a responder.", "ritmo": r["ritmo"], "segundos": time.monotonic() - t, "avisos": r["avisos"], "onde": onde}

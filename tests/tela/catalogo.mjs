@@ -9,6 +9,7 @@ await js(`document.querySelector("#dialogo").close()`);
 await t.exemplo("central"); await com(`A.acrescentar("llm")`); await espera(300);
 ok("bloco vazio convida a escolher", await js(`!!document.querySelector("[data-painel=detalhes] [data-escolhe-llm]")`)); await f("1-bloco");
 await clica("[data-escolhe-llm]"); ok("abre com os cartões", await ate(`document.querySelectorAll(".cat-cartao").length>0`)); await f("2-modelos");
+await clica("[data-relatorio]"); ok("o relatório se lê antes de copiar", await ate(`/O que aconteceu/.test(document.querySelector("#dialogo textarea")?.value||"")`)); await f("2b-relatorio"); await js(`document.querySelector("#dialogo").close()`);
 ok("mostra o que leu do computador", (await texto(".cat-faixa")).includes("RTX 4060"));
 for (const c of [".cat-menu", ".cat-meio", ".cat-detalhe"]) ok(`${c} sem rolagem lateral`, await quieto(c), await js(`[document.querySelector("${c}").scrollWidth,document.querySelector("${c}").clientWidth].join()`));
 await clica('[data-filtro="todos"]'); await espera(100); ok("três selos diferentes", (await js(`new Set([...document.querySelectorAll(".cat-cartao .selo")].map(s=>s.textContent)).size`)) >= 2, await js(`[...document.querySelectorAll(".cat-cartao .selo")].map(s=>s.textContent).join()`));

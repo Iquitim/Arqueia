@@ -1,11 +1,12 @@
 /* Catálogo de modelos abertos: o que são, o que roda neste computador, baixar, testar e usar. */
-import { $, $$, api, avisar, confirmar, esc, ic, num, plural, recado, tentar } from "../base.js";
+import { $, $$, api, avisar, confirmar, dialogo, esc, ic, num, plural, recado, tentar } from "../base.js";
 import { P } from "../projeto.js";
 import { mudou } from "../estado.js";
 import { A, C } from "../canvas.js";
 import * as B from "./baixas.js";
 import { T, abrirPagina, cabeca, cartao, detalhe, elo, fatos, favoritos, fechar, ligarBaixas, pintar, recarregar, secao, trocar, vista } from "./casca.js";
 import { resultadoHtml } from "./resultado-ajuste.js";
+import { foraHtml, ligarFora } from "../usar-fora/ajuste.js";
 
 let D = null;
 const versao = {}, testes = {};
@@ -49,10 +50,14 @@ export const nomeDe = (k) => D?.modelos.find((m) => m.id === k)?.nome || k;
 const faixa = () => { const t = D.maquina.textos; return `<div class="cat-faixa">${ic("chip")}<span><b>O que lemos deste computador:</b> ${t.placa ? `placa ${esc(t.placa)}` : "sem placa de vídeo dedicada"}, ${t.memoria} de memória e ${t.disco} livres no disco</span></div>`; };
 function rodape() {
   const m = D.maquina, t = m.textos;
-  return `<div class="cat-maquina"><span class="cat-m-titulo">Este computador</span><dl><dt>${ic("chip")}</dt><dd>${esc(m.processador)}<small>${plural(m.nucleos, "núcleo lógico", "núcleos lógicos")}</small></dd><dt>${ic("memoria")}</dt><dd>${t.memoria} de memória<small>${t.livre} livres agora</small></dd><dt>${ic("imagem")}</dt><dd>${t.placa ? esc(t.placa) : "Sem placa de vídeo dedicada"}</dd><dt>${ic("pasta")}</dt><dd>${t.disco} livres no disco<small data-dica="${esc(D.pasta)}">Os modelos ocupam ${B.gb(D.ocupa)}</small></dd></dl><div class="cat-maq-botoes">${botao("data-reler-maquina", "refazer", "Ler de novo", "mini-b")}${botao("data-mudar-pasta", "pasta", "Mudar pasta", "mini-b")}</div>${botao("data-trazer-gguf", "subir", "Trazer um arquivo GGUF", "mini-b")}${D.pecas.ocupa ? botao("data-remove-pecas", "lixo", "Remover peças de treino", "mini-b") : ""}<small class="sec">Esta leitura fica só aqui. Nada sobre o seu computador é enviado.</small></div>`;
+  return `<div class="cat-maquina"><span class="cat-m-titulo">Este computador</span><dl><dt>${ic("chip")}</dt><dd>${esc(m.processador)}<small>${plural(m.nucleos, "núcleo lógico", "núcleos lógicos")}</small></dd><dt>${ic("memoria")}</dt><dd>${t.memoria} de memória<small>${t.livre} livres agora</small></dd><dt>${ic("imagem")}</dt><dd>${t.placa ? esc(t.placa) : "Sem placa de vídeo dedicada"}</dd><dt>${ic("pasta")}</dt><dd>${t.disco} livres no disco<small data-dica="${esc(D.pasta)}">Os modelos ocupam ${B.gb(D.ocupa)}</small></dd></dl><div class="cat-maq-botoes">${botao("data-reler-maquina", "refazer", "Ler de novo", "mini-b")}${botao("data-mudar-pasta", "pasta", "Mudar pasta", "mini-b")}${botao("data-relatorio", "copiar", "Relatório", "mini-b")}</div>${botao("data-trazer-gguf", "subir", "Trazer um arquivo GGUF", "mini-b")}${D.pecas.ocupa ? botao("data-remove-pecas", "lixo", "Remover peças de treino", "mini-b") : ""}<small class="sec">Esta leitura fica só aqui. Nada sobre o seu computador é enviado.</small></div>`;
 }
 function ligarMenu(el) {
   $("[data-reler-maquina]", el).onclick = () => tentar(async () => { D = await api("/abertos/modelos?de_novo=true"); pintar(); recado("Li o computador de novo."); });
+  $("[data-relatorio]", el).onclick = () => tentar(async () => {
+    const { texto } = await api("/abertos/relatorio");
+    dialogo("Relatório deste computador", `<p>Se algo não funcionou com a sua placa ou com a sua memória, conte aqui e copie o texto. A Arqueia não envia nada: quem decide para onde ele vai é você.</p><textarea class="relatorio" rows="14" aria-label="Relatório">${esc(texto)}</textarea><div class="linha fim"><button class="botao principal" data-copia-rel>${ic("copiar")}Copiar</button></div>`, (d) => { const t = $("textarea", d); t.focus(); t.setSelectionRange(texto.length, texto.length); $("[data-copia-rel]", d).onclick = () => navigator.clipboard.writeText(t.value).then(() => recado("Relatório copiado."), () => { t.select(); recado("Não consegui copiar. O texto está selecionado: use Ctrl+C."); }); });
+  });
   $("[data-mudar-pasta]", el).onclick = () => tentar(async () => { if ((await api("/abertos/pasta", { method: "POST" })).mudou) { recado("Mudando os modelos de lugar…"); B.acompanhar(); } });
   const rp = $("[data-remove-pecas]", el);
   if (rp) rp.onclick = () => tentar(async () => { const n = D.pecas.originais; if (!(await confirmar("Remover as peças de treino?", `Libera ${B.gb(D.pecas.ocupa)}: o PyTorch${n ? ` e os pesos originais de ${plural(n, "modelo", "modelos")}` : ""}. Os seus fine-tunings e os modelos de conversar continuam. Para treinar de novo, é preciso baixar outra vez.`, "Remover", true))) return; await api("/abertos/pecas", { method: "DELETE" }); await recarregar(); avisar("abertos"); recado("As peças de treino foram removidas."); });
@@ -62,13 +67,13 @@ function ligarMenu(el) {
 /* ---------------------------------------------------------------- a página do modelo */
 const usos = (i) => (T.op.no && P.no(T.op.no)?.tipo === "llm" ? `Usar em ${esc(P.nomeDe(P.no(T.op.no)))}` : "Usar no projeto");
 function detalheDe(i) {
-  if (i.que === "ajuste") return `${cabeca("ajuste", i.nome, `Fine-tuning de ${nomeDe(i.modelo)}`)}${resultadoHtml(i)}<div class="cat-acoes"><div class="linha">${botao("data-usa-ajuste", "certo", usos(i), "principal")}${botao("data-renomeia", "pincel", "Renomear")}${botao("data-apaga-ajuste", "lixo", "Apagar")}</div></div>`;
+  if (i.que === "ajuste") return `${cabeca("ajuste", i.nome, `Fine-tuning de ${nomeDe(i.modelo)}`)}${resultadoHtml(i)}${foraHtml(i)}<div class="cat-acoes"><div class="linha">${botao("data-usa-ajuste", "certo", usos(i), "principal")}${botao("data-renomeia", "pincel", "Renomear")}${botao("data-apaga-ajuste", "lixo", "Apagar")}</div></div>`;
   if (i.que === "ollama") return `${cabeca("copo", i.nome, "Do seu Ollama")}<p>Quem roda este modelo é o Ollama. Ele precisa estar aberto. A Arqueia não mede nem confere os modelos de lá.</p><div class="cat-acoes"><div class="linha">${botao("data-usar", "certo", usos(i), "principal")}</div></div>`;
   if (i.que === "proprio") return `${cabeca("novo", i.nome, `Arquivo seu, ${B.gb(i.tamanho)}`)}<div class="nota-aviso">A Arqueia não conferiu este arquivo. Use só modelos de origem que você conhece, e veja a licença com quem publicou.</div>${i.tem ? seloHtml(i.selo) : '<div class="problema">O arquivo não está mais no lugar.</div>'}<p class="cat-caminho">${esc(i.caminho)}</p>${testeHtml(i.ref)}<div class="cat-acoes"><div class="linha">${i.tem ? botao("data-usar", "certo", usos(i), "principal") + botao("data-testa", "tocar", "Testar") : ""}${botao("data-apaga", "fechar", "Tirar da lista")}</div><small>Tirar da lista não apaga o arquivo.</small></div>`;
   return doCatalogo(i);
 }
 const seloHtml = (s) => `<div class="cat-selo ${s.nivel}">${selo(s)}<p>${esc(s.motivo)}${s.estimativa ? " <b>É uma estimativa</b>: teste para medir de verdade." : ""}</p>${s.agora ? `<p class="aviso-texto">${esc(s.agora)}</p>` : ""}</div>`;
-const testeHtml = (ref) => { const t = testes[ref]; return !t ? "" : t.espera ? '<div class="cat-teste"><p class="sec">Abrindo o modelo e pedindo uma resposta. A primeira vez demora mais…</p></div>' : `<div class="cat-teste"><b>${t.ritmo ? `${num(t.ritmo, 0)} tokens por segundo` : "Respondeu"}</b><small class="sec">Pedimos: “O que é um modelo de linguagem?”</small><p>${esc(t.texto)}</p>${t.avisos.map((a) => `<p class="aviso-texto">${esc(a)}</p>`).join("")}</div>`; };
+const testeHtml = (ref) => { const t = testes[ref]; return !t ? "" : t.espera ? '<div class="cat-teste"><p class="sec">Abrindo o modelo e pedindo uma resposta. A primeira vez demora mais…</p></div>' : `<div class="cat-teste"><b>${t.ritmo ? `${num(t.ritmo, 0)} tokens por segundo` : "Respondeu"}</b>${t.onde ? `<small class="sec">Mais rápido ${t.onde === "processador" ? "no processador" : `na placa ${esc(t.onde)}`}. É lá que ele vai rodar.</small>` : ""}<small class="sec">Pedimos: “O que é um modelo de linguagem?”</small><p>${esc(t.texto)}</p>${t.avisos.map((a) => `<p class="aviso-texto">${esc(a)}</p>`).join("")}</div>`; };
 const nota = ([a, z]) => (a === null || a === undefined ? "não testado" : `${a} de ${z}`);
 function doCatalogo(i) {
   const a = arquivoDe(i), b = B.baixaDe(a.ref), indo = B.viva(b), meus = D.ajustes.filter((q) => q.modelo === i.id);
@@ -93,6 +98,7 @@ function ligar(el, i) {
   q("[data-usa-ajuste]", () => { const m = D.modelos.find((k) => k.id === i.modelo); usar(arquivoDe(m).ref, i.id); });
   q("[data-apaga-ajuste]", async () => { if (!(await confirmar(`Apagar ${i.nome}?`, "O fine-tuning não pode ser recuperado. O modelo original continua.", "Apagar", true))) return; await api(`/abertos/ajustes/${i.id}`, { method: "DELETE" }); T.sel = null; await recarregar(); avisar("abertos"); });
   q("[data-renomeia]", (b) => { const h = $("h2", el); h.contentEditable = "plaintext-only"; h.focus(); getSelection().selectAllChildren(h); b.disabled = true; const fim = () => tentar(async () => { h.onblur = null; const nome = h.textContent.trim(); if (nome && nome !== i.nome) await api(`/abertos/ajustes/${i.id}`, { method: "PATCH", corpo: { nome } }); await recarregar(); avisar("abertos"); }); h.onblur = fim; h.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); h.blur(); } if (e.key === "Escape") { e.preventDefault(); h.textContent = i.nome; h.blur(); } }; });
+  if (i.que === "ajuste") ligarFora(el, i);
   ligarBaixas(el);
 }
 

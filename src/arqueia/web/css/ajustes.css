@@ -135,6 +135,9 @@ dialog.medio { width: min(760px, 94vw); }
 .nao .av-nota { color: var(--erro); }
 .av-edita > td { background: var(--painel-2); }
 .av-edita .av-form { padding: 6px 0; }
+.av-troca { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--aviso); border-radius: 10px; background: var(--painel-2); }
+.av-troca p { margin: 0; max-width: 78ch; }
+.av-troca ul { margin: 4px 0 0; padding-left: 20px; }
 .av-prova { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 9px 12px; border-radius: 10px; background: var(--painel-2); }
 .av-prompt { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border-radius: 10px; background: var(--painel-2); cursor: pointer; }
 .av-prompt input { flex: none; margin-top: 3px; }

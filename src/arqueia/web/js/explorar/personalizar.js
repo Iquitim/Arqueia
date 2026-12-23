@@ -12,6 +12,7 @@ const nomeDe = (p) => cat.blocos[p.tipo].nome;
 const PARTIDAS = {
   classico: ["Clássico", "Como no artigo de 2017: posição aprendida, normalização depois e ReLU.", { posicao: "aprendida" }, [["atencao", { norma: "depois" }], ["densa", { norma: "depois", ativacao: "relu" }]], false],
   atual: ["Atual", "Como nos modelos abertos de hoje: RoPE, RMSNorm antes e SwiGLU.", { posicao: "rotativa" }, [["atencao", { norma: "antes" }], ["densa", { norma: "antes", ativacao: "swiglu" }]], true],
+  ollama: ["Compatível com Ollama", "O desenho Atual, com tokens por parte (BPE) e sem viés na saída. Depois do treino, ele pode ir para o Ollama.", { posicao: "rotativa" }, [["atencao", { norma: "antes", atalho: true }], ["densa", { norma: "antes", atalho: true, ativacao: "swiglu" }]], true, { modo: "parte" }, { vies: false }],
   sem: ["Sem atenção", "Só convolução causal e feed-forward. É leve, e não enxerga longe.", { posicao: "sem" }, [["vizinhanca", { janela: 4 }], ["densa", {}]], true],
 };
 
@@ -40,12 +41,12 @@ function desfazer(s) { const q = s.passado.pop(); if (!q) return; Object.assign(
 const mexeu = (s) => JSON.stringify([s.nos, s.fios]) !== s.inicio;
 
 function partir(s, qual) {
-  const [, , emb, camada, norma] = PARTIDAS[qual], um = (t) => clone(s.nos.find((n) => n.tipo === t) || nova(t)), l = fila(s), n = Math.max(1, Math.min(8, l ? grupos(l).filter((g) => g.some((p) => ["atencao", "vizinhanca"].includes(p.tipo))).length : 2));
-  const cabecas = s.nos.find((q) => q.tipo === "atencao")?.params.cabecas || 4, tok = um("tokenizador"), e = um("embedding"), guardadas = {};
-  Object.assign(e.params, emb);
+  const [, , emb, camada, norma, tk = {}, fim = { vies: true }] = PARTIDAS[qual], um = (t) => clone(s.nos.find((n) => n.tipo === t) || nova(t)), l = fila(s), n = Math.max(1, Math.min(8, l ? grupos(l).filter((g) => g.some((p) => ["atencao", "vizinhanca"].includes(p.tipo))).length : 2));
+  const cabecas = s.nos.find((q) => q.tipo === "atencao")?.params.cabecas || 4, tok = um("tokenizador"), e = um("embedding"), ultima = um("proxima"), guardadas = {};
+  Object.assign(e.params, emb); Object.assign(tok.params, tk); Object.assign(ultima.params, fim);
   /* A peça que continua do mesmo tipo e no mesmo lugar continua sendo a mesma: as diferenças ficam curtas. */
   const pega = (t, p) => { const k = guardadas[t] = (guardadas[t] ?? -1) + 1, velha = s.nos.filter((q) => q.tipo === t)[k], out = nova(t, { ...(t === "atencao" ? { cabecas } : {}), ...p }); if (velha) { out.id = velha.id; out.nome = velha.nome; } return out; };
-  enfileirar(s, [tok, e, ...Array.from({ length: n }, () => camada.map(([t, p]) => pega(t, p))).flat(), ...(norma ? [pega("norma", {})] : []), um("proxima")]);
+  enfileirar(s, [tok, e, ...Array.from({ length: n }, () => camada.map(([t, p]) => pega(t, p))).flat(), ...(norma ? [pega("norma", {})] : []), ultima]);
 }
 function acrescentar(s, tipos) {
   const l = fila(s), gs = grupos(l), onde = gs.findIndex((g) => g.some((p) => p.id === s.sel) && doMeio(g)), ps = tipos.map((t) => { const igual = l.filter((p) => p.tipo === t).at(-1); return nova(t, igual ? clone(igual.params) : {}); });

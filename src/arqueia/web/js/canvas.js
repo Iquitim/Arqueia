@@ -4,6 +4,8 @@ import { cat, P } from "./projeto.js";
 import { S, atual, selo, treinando } from "./estado.js";
 import { E } from "./preferencias.js";
 import { caminho, rotear } from "./fios.js";
+import { FORMAS, rotulo } from "./equipe/forma.js";
+import { corre, trabalha } from "./equipe/vivo.js";
 
 const v = { x: 40, y: 40, z: 1 };
 let tela, palco, camada, ocupado = false, mexeu = false, olhando = null, puxando = null, levando = null, alvo = {};
@@ -34,8 +36,8 @@ function fios() {
   P.fios.forEach((f, i) => {
     const a = P.no(f.de), b = P.no(f.para);
     if (!a || !b || (a.pai && !P.no(a.pai).aberta)) return;
-    const d = reto2(f, a.pai) || curva(cx(a).s, cx(b).e), dentro = !!a.pai, viva = S.executando?.has(f.para) || treinando(dentro ? a.pai : f.para), nucleo = P.familia(b) === "agente" && P.nucleo(b.id) === a;
-    linhas[dentro ? "dentro" : "fora"] += `<path class="fio-alvo" data-fio="${i}" d="${d}"/><path class="fio${P.selFio === i ? " sel" : ""}${viva ? " viva" : ""}${nucleo ? " nucleo" : ""}${alvo.fio === i ? " recebe" : ""}" style="--cor:${cor(a)}" d="${d}"/>`;
+    const d = reto2(f, a.pai) || curva(cx(a).s, cx(b).e), dentro = !!a.pai, viva = S.executando?.has(f.para) || treinando(dentro ? a.pai : f.para) || corre(f), diz = rotulo(f), nucleo = P.familia(b) === "agente" && P.nucleo(b.id) === a;
+    linhas[dentro ? "dentro" : "fora"] += `<path class="fio-alvo" data-fio="${i}" d="${d}"/><path class="fio${P.selFio === i ? " sel" : ""}${viva ? " viva" : ""}${nucleo ? " nucleo" : ""}${alvo.fio === i ? " recebe" : ""}" style="--cor:${cor(a)}" d="${d}"/>${diz ? `<text class="fio-diz">${esc(diz)}</text>` : ""}`;
   });
   /* A entrada e a saída da cápsula aparecem ligadas às peças das pontas. */
   const reto = ([x1, y1], x2) => `<path class="fio borda" d="M${x1} ${y1}H${x2}"/>`;
@@ -45,6 +47,17 @@ function fios() {
   }).join("");
   $(".fios.fora", palco).innerHTML = linhas.fora;
   $(".fios.dentro", palco).innerHTML = bordas + linhas.dentro + (puxando ? `<path class="fio puxando" d="${curva(puxando.de, puxando.ate)}"/>` : "");
+  escreverNosFios();
+}
+/* A relação fica escrita no meio do fio. Se outra já estiver ali, ela anda pelo fio até um ponto livre. */
+function escreverNosFios() {
+  const postos = [];
+  $$(".fio-diz", palco).forEach((t) => {
+    const c = t.previousElementSibling, total = c.getTotalLength(), l = t.getComputedTextLength();
+    const em = (q) => { const m = c.getPointAtLength(total * q), n = c.getPointAtLength(total * q + 2), desce = Math.abs(n.y - m.y) > Math.abs(n.x - m.x), x = desce ? m.x - 8 - l / 2 : m.x, y = desce ? m.y + 4 : m.y - 7; return { x, y, x1: x - l / 2 - 3, x2: x + l / 2 + 3, y1: y - 11, y2: y + 4 }; };
+    const livre = (r) => !postos.some((o) => r.x1 < o.x2 && r.x2 > o.x1 && r.y1 < o.y2 && r.y2 > o.y1), r = [0.5, 0.6, 0.7, 0.4, 0.8, 0.3].map(em).find(livre) || em(0.5);
+    postos.push(r); t.setAttribute("x", r.x); t.setAttribute("y", r.y);
+  });
 }
 
 /* Blocos */
@@ -52,6 +65,7 @@ const portas = (n) => { const b = bloco(n); return (b.entra.length ? `<i class="
 const lixeira = (n) => `<button class="lixeira" tabindex="-1" data-apagar="${n.id}" aria-label="Excluir ${esc(P.nomeDe(n))}" data-dica="Excluir (Delete)">${ic("lixo")}</button>`;
 function metrica(c) {
   const s = S.sit[c.id], t = S.treinos[c.id] || s?.treino, f = P.familia(c);
+  if (f === "equipe") { const n = P.membros(c.id).length; return `<small>${FORMAS[c.params.forma]}, ${n ? `${n} ${n === 1 ? "agente" : "agentes"}` : "ligue agentes a ela"}</small>`; }
   if (f === "agente") { const n = P.ligados(c.id).length, q = P.nucleo(c.id); return `<small>${q ? `Núcleo: ${esc(P.nomeDe(q))}` : n ? "Sem núcleo: só regras, sem IA" : "nada ligado ainda"}</small>`; }
   if (treinando(c.id)) return `<div class="progresso"><i style="width:${(100 * (t.passo || 0)) / Math.max(1, t.total)}%"></i></div>`;
   const a = atual(c.id);
@@ -78,15 +92,15 @@ function etiqueta(n) {
 }
 function capsula(n, pos, t) {
   const b = bloco(n), base = `data-no="${n.id}" tabindex="0" role="group" aria-label="${esc(P.nomeDe(n))}, ${b.nome}" style="--cor:${cor(n)};left:${pos.x}px;top:${pos.y}px;width:${t.l}px;height:${t.a}px"`;
-  const cls = `${P.sel === n.id ? " sel" : ""}${selo(n.id)[1] === "! Ajustar" ? " erro" : ""}${S.executando?.has(n.id) ? " pulsa" : ""}${alvo.cap === n.id ? " recebe" : ""}`;
-  if (!n.aberta) return `<div class="bloco cap${cls}" ${base}>${portas(n)}<span class="chapa">${ic(b.icone)}</span><div class="texto"><b>${esc(P.nomeDe(n))}</b><div class="cap-metrica" data-metrica="${n.id}">${metrica(n)}</div>${saida(n)}<div class="linha-cap"><span data-selo="${n.id}">${seloDe(n)}</span><span class="botoes-cap">${P.familia(n) !== "agente" && atual(n.id) ? `<button class="abrir so" data-explorar="${n.id}" aria-label="Explorar" data-dica="Ver como ele pensa">${ic("dentro")}</button>` : ""}<button class="abrir" data-abrir="${n.id}" data-dica="Abrir e mudar por dentro">${ic("ajustar")}Abrir</button></span></div></div>${etiqueta(n)}${lixeira(n)}</div>`;
+  const cls = `${P.sel === n.id ? " sel" : ""}${selo(n.id)[1] === "! Ajustar" ? " erro" : ""}${S.executando?.has(n.id) || trabalha(n.id) ? " pulsa" : ""}${alvo.cap === n.id ? " recebe" : ""}`;
+  if (!n.aberta) return `<div class="bloco cap${cls}" ${base}>${portas(n)}<span class="chapa">${ic(b.icone)}</span><div class="texto"><b>${esc(P.nomeDe(n))}</b><div class="cap-metrica" data-metrica="${n.id}">${metrica(n)}</div>${saida(n)}<div class="linha-cap"><span data-selo="${n.id}">${seloDe(n)}</span><span class="botoes-cap">${!P.conversa(n) && atual(n.id) ? `<button class="abrir so" data-explorar="${n.id}" aria-label="Explorar" data-dica="Ver como ele pensa">${ic("dentro")}</button>` : ""}<button class="abrir" data-abrir="${n.id}" data-dica="Abrir e mudar por dentro">${ic("ajustar")}Abrir</button></span></div></div>${etiqueta(n)}${lixeira(n)}</div>`;
   return `<div class="capsula${cls}" ${base}><header><span class="chapa">${ic(b.icone)}</span><b>${esc(P.nomeDe(n))}</b><span data-selo="${n.id}">${seloDe(n)}</span><div class="cap-metrica" data-metrica="${n.id}">${metrica(n)}</div><span class="vao"></span>
-    ${P.familia(n) === "agente" ? "" : `${atual(n.id) ? `<button class="mini" data-explorar="${n.id}">${ic("dentro")}Explorar</button>` : ""}${treinando(n.id) || S.sit[n.id]?.salva ? "" : `<button class="mini" data-treinar="${n.id}">${ic(P.familia(n) === "texto" ? "tocar" : "certo")}${P.familia(n) === "texto" ? "Treinar" : "Salvar versão"}</button>`}`}<button class="mini so" data-arrumar="${n.id}" aria-label="Organizar as peças" data-dica="Organizar as peças">${ic("arrumar")}</button><button class="mini so" data-abrir="${n.id}" aria-label="Recolher" data-dica="Recolher">${ic("abre")}</button></header>${etiqueta(n)}${lixeira(n)}</div>${`<i class="porta-cap" style="left:${pos.x - 8}px;top:${pos.y + 19}px" data-entra="${n.id}"></i><i class="porta-cap sai" style="left:${pos.x + t.l - 8}px;top:${pos.y + 19}px" data-sai="${n.id}" data-dica="Arraste até um bloco para ele usar este modelo"></i>`}`;
+    ${P.conversa(n) ? "" : `${atual(n.id) ? `<button class="mini" data-explorar="${n.id}">${ic("dentro")}Explorar</button>` : ""}${treinando(n.id) || S.sit[n.id]?.salva ? "" : `<button class="mini" data-treinar="${n.id}">${ic(P.familia(n) === "texto" ? "tocar" : "certo")}${P.familia(n) === "texto" ? "Treinar" : "Salvar versão"}</button>`}`}<button class="mini so" data-arrumar="${n.id}" aria-label="Organizar as peças" data-dica="Organizar as peças">${ic("arrumar")}</button><button class="mini so" data-abrir="${n.id}" aria-label="Recolher" data-dica="Recolher">${ic("abre")}</button></header>${etiqueta(n)}${lixeira(n)}</div>${`<i class="porta-cap" style="left:${pos.x - 8}px;top:${pos.y + 19}px" data-entra="${n.id}"></i><i class="porta-cap sai" style="left:${pos.x + t.l - 8}px;top:${pos.y + 19}px" data-sai="${n.id}" data-dica="Arraste até um bloco para ele usar este modelo"></i>`}`;
 }
 function comum(n, pos, t, usados, ruins) {
-  const b = bloco(n), cls = `${n.pai ? " peca" : ""}${""}${P.sel === n.id ? " sel" : ""}${ruins.has(n.id) ? " erro" : ""}${S.executando?.has(n.id) ? " pulsa" : ""}${usados && !usados.has(n.id) ? " solta" : ""}`;
+  const b = bloco(n), cls = `${n.pai ? " peca" : ""}${""}${P.sel === n.id ? " sel" : ""}${ruins.has(n.id) ? " erro" : ""}${S.executando?.has(n.id) || trabalha(n.id) ? " pulsa" : ""}${usados && !usados.has(n.id) ? " solta" : ""}`;
   const sub = P.resumo(n), s1 = n.pai ? "" : saida(n);
-  return `<div class="bloco${cls}" data-no="${n.id}" tabindex="0" role="group" aria-label="${esc(P.nomeDe(n))}" style="--cor:${cor(n)};left:${pos.x}px;top:${pos.y}px;width:${t.l}px;height:${t.a}px" ${usados && !usados.has(n.id) ? 'data-dica="Fora do caminho: não faz parte do modelo"' : ""}>${portas(n)}<span class="chapa">${ic(b.icone)}</span><div class="texto"><b>${esc(P.nomeDe(n))}</b>${sub && !(s1 && !P.comSaida(n)) ? `<small>${esc(sub)}</small>` : ""}${s1}</div>${"arquivo" in n.params && n.params.arquivo ? `<button class="mini so" data-dados="${n.id}" aria-label="Abrir dados" data-dica="Abrir dados: ver tudo e editar">${ic("planilha")}</button>` : ""}${etiqueta(n)}${lixeira(n)}</div>`;
+  return `<div class="bloco${cls}" data-no="${n.id}" tabindex="0" role="group" aria-label="${esc(P.nomeDe(n))}" style="--cor:${cor(n)};left:${pos.x}px;top:${pos.y}px;width:${t.l}px;height:${t.a}px" ${usados && !usados.has(n.id) ? 'data-dica="Fora do caminho: não é usado aqui"' : ""}>${portas(n)}<span class="chapa">${ic(b.icone)}</span><div class="texto"><b>${esc(P.nomeDe(n))}</b>${sub && !(s1 && !P.comSaida(n)) ? `<small>${esc(sub)}</small>` : ""}${s1}</div>${"arquivo" in n.params && n.params.arquivo ? `<button class="mini so" data-dados="${n.id}" aria-label="Abrir dados" data-dica="Abrir dados: ver tudo e editar">${ic("planilha")}</button>` : ""}${etiqueta(n)}${lixeira(n)}</div>`;
 }
 C.desenhar = () => {
   const foco = document.activeElement?.dataset?.no;

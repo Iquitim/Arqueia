@@ -1,0 +1,46 @@
+pedido;usar;central
+o que devo fazer com cada cliente?;O que fazer;sim
+Mostre O que fazer com básico;O que fazer;sim
+quem eu preciso ligar hoje?;O que fazer;sim
+qual a recomendação para a ana;O que fazer;não
+para quem mando mensagem;O que fazer;não
+quais clientes tenho que contatar;O que fazer;não
+que providência tomo com o bruno;O que fazer;não
+quantos são para ligar hoje;O que fazer;não
+qual ação para o plano completo;O que fazer;não
+quem é só acompanhar;O que fazer;não
+quem está com reclamação para resolver;O que fazer;não
+me diz o próximo passo com a carla;O que fazer;não
+como devo tratar o davi;O que fazer;não
+qual o encaminhamento da elisa;O que fazer;não
+tem alguém urgente hoje;O que fazer;não
+quem recebe a oferta?;Quem recebe oferta;sim
+Mostre Quem recebe oferta com Ana;Quem recebe oferta;sim
+para quem vale a pena dar desconto;Quem recebe oferta;não
+quais clientes foram escolhidos;Quem recebe oferta;não
+quem ficou de fora da oferta;Quem recebe oferta;não
+a ana entrou na lista;Quem recebe oferta;não
+quanto do dinheiro das ofertas já foi usado;Quem recebe oferta;não
+sobrou verba;Quem recebe oferta;não
+quem são os prioritários;Quem recebe oferta;não
+me passa os selecionados;Quem recebe oferta;não
+quantos clientes vão ganhar oferta;Quem recebe oferta;não
+por que o hugo não foi escolhido;Quem recebe oferta;não
+Risco de saída: meses de casa 113 e dias de uso 25;Risco de saída;sim
+e se o cliente tiver 5 reclamações?;Risco de saída;sim
+qual a chance de sair com 2 meses de casa;Risco de saída;não
+simule um cliente com 10 dias de uso;Risco de saída;não
+um cliente do plano básico com 4 reclamações vai sair;Risco de saída;não
+e se a mensalidade for 200;Risco de saída;não
+quem tem 3 meses de casa costuma sair;Risco de saída;não
+calcula o risco com 1 dia de uso;Risco de saída;não
+supondo 60 meses de casa ele fica;Risco de saída;não
+e se ele usar 28 dias por mês;Risco de saída;não
+com mensalidade de 90 ele sairia;Risco de saída;não
+teste um cliente novo com 0 reclamações;Risco de saída;não
+o que você sabe fazer?;Conversar;sim
+oi tudo bem;Conversar;não
+muito obrigado;Conversar;não
+boa tarde;Conversar;não
+quem é você;Conversar;não
+preciso de uma ajuda sua;Conversar;não

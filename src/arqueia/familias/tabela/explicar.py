@@ -93,7 +93,7 @@ def desenho(modelo: dict[str, Any], estados: dict[str, Any], peca: str, qual: in
 def _vizinhos(modelo: dict[str, Any], estados: dict[str, Any], p: dict[str, Any], x: np.ndarray) -> dict[str, Any]:
     e = estados[p["id"]]
     d = pv.distancias(e, x)[0]
-    perto = np.argsort(d, kind="stable")[: int(e["k"])]
+    perto = pv.mais_perto(e, x)[0]
     esc = _escala_de(modelo, estados, p)
     orig = e["x"] * esc[1] + esc[0] if esc else e["x"]
     nomes = nomes_entradas(modelo["preparo"])

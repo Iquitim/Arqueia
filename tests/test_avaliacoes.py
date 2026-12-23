@@ -5,6 +5,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from arqueia.agente import troca
 from arqueia.api.app import criar
 from arqueia.config import Pastas
 from arqueia.dominio.tabela import Tabela
@@ -170,3 +171,35 @@ def test_desfazer_no_canvas_devolve_a_avaliacao(lab, central):  # noqa: F811
     lab.agente.mudar_no(pid, r["mudou"]["no"], antes)
     assert not lab.agente.ver_avaliacoes(pid, lab.grafo(pid), cap)["itens"][0]["usado"]
     assert lab.agente.levar(pid, lab.grafo(pid), cap, None)["mudou"]
+
+
+# ---------------------------------------------------------------- trocar de versão
+def _copia(lab, pid, cap, prova):
+    """Outra versão com os mesmos pesos, mas com as respostas de prova que o teste quer."""
+    f = json.loads(json.dumps(lab.modelos.ficha(pid, cap, 1)))
+    f["modelo"]["decisoes"]["prova"] = prova
+    return lab.dep.guardar_versao(pid, cap, {k: v for k, v in f.items() if k not in ("n", "criado", "sha256")}, lab.dep.pesos(pid, cap, 1))
+
+
+def test_versao_nova_so_entra_se_nao_for_pior(lab, central):  # noqa: F811
+    pid, cap = central
+    n, m = decisor(lab, pid)
+    g, uso = lab.grafo(pid), lambda: lab.dep.ler(pid)["usos"][n.id]
+    casos = m.decisoes["prova"]
+    assert len(casos) > 100 and lab.agente.ver_avaliacoes(pid, g, cap)["troca"] is None
+    certos = [i for i, c in enumerate(casos) if c[1] == c[2]]
+    pior = _copia(lab, pid, n.id, [[p, r, "Outra"] if i in certos[:3] else [p, r, d] for i, (p, r, d) in enumerate(casos)])
+    r = troca.trocar(lab.modelos, lab.avaliacoes, pid, g, cap, pior)
+    assert not r["usou"] and uso() == 1 and r["contra"]["acaso"] and [len(r["contra"][k]) for k in ("melhorou", "piorou")] == [0, 3]
+    q = lab.agente.ver_avaliacoes(pid, g, cap)["troca"]
+    assert (q["de"], q["para"], q["antes"] - q["depois"]) == (1, pior, 3)
+    igual = _copia(lab, pid, n.id, casos)
+    assert troca.trocar(lab.modelos, lab.avaliacoes, pid, g, cap, igual)["usou"] and uso() == igual
+    sem = _copia(lab, pid, n.id, [])
+    r = troca.trocar(lab.modelos, lab.avaliacoes, pid, g, cap, sem)
+    assert not r["usou"] and r["contra"]["total"] == 0  # sem prova em comum, quem decide é a pessoa
+
+
+def test_acaso_vem_do_teste_do_sinal():
+    assert troca.sorteio(0, 0) == troca.sorteio(3, 3) == 1.0
+    assert troca.sorteio(1, 9) == pytest.approx(22 / 1024) and troca.sorteio(5, 0) == pytest.approx(1 / 16)

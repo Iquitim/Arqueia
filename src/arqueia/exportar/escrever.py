@@ -1,4 +1,4 @@
-"""Usa um modelo de texto exportado da Arqueia. Só depende do NumPy.
+"""Usa um modelo de texto exportado da Arqueia. Depende só do NumPy, ou também do onnxruntime se a pasta tiver um modelo.onnx.
 
     python escrever.py "Era uma vez"
     python escrever.py "Era uma vez" "instrução"
@@ -125,14 +125,23 @@ def carregar(pasta):
     f = json.loads((Path(pasta) / "modelo.json").read_text(encoding="utf-8"))
     m = {**f["modelo"], "prompt": f.get("prompt", "")}
     with np.load(Path(pasta) / "pesos.npz", allow_pickle=False) as z:
-        return m, {k[2:]: z[k] for k in z.files}
+        return m, {k[2:]: z[k] for k in z.files if k.startswith("w/")}
 
 
-def continuar(m, w, ids, quantos=60, temperatura=0.7, parar=None, proibidos=(0,), semente=None, top_k=0, top_p=1.0):
+def comite(pasta):
+    """Quem decide são várias redes de mesmo desenho, pela média das chances. Os pesos delas são w/, w2/, w3/ e assim por diante."""
+    redes = {}
+    for k, v in np.load(pasta / "pesos.npz", allow_pickle=False).items():
+        qual, nome = k.split("/", 1)
+        redes.setdefault(qual, {})[nome] = v
+    return list(redes.values())
+
+
+def continuar(m, w, ids, quantos=60, temperatura=0.7, parar=None, proibidos=(0,), semente=None, top_k=0, top_p=1.0, conta=None):
     """Temperatura 0 escolhe sempre o mais provável. top_k 0 e top_p 1 não cortam nada."""
     r, ids, n0 = np.random.default_rng(semente), list(ids), len(ids)
     for _ in range(quantos):
-        z = notas(m, w, np.array(ids[-m["contexto"] :]))[-1].astype(float)
+        z = (conta or notas)(m, w, np.array(ids[-m["contexto"] :]))[-1].astype(float)
         z[list(proibidos)] = -np.inf
         if temperatura <= 0.01:
             n = int(z.argmax())
@@ -152,29 +161,68 @@ def continuar(m, w, ids, quantos=60, temperatura=0.7, parar=None, proibidos=(0,)
     return ids[n0:]
 
 
+class Modelo:
+    """O modelo de uma pasta exportada. Lê os pesos com o NumPy ou, se houver ``modelo.onnx``, usa o onnxruntime.
+
+    from escrever import Modelo
+    m = Modelo("pasta")
+    m.escrever("Era uma vez")      um SLM de textos
+    m.decidir("qual vai atrasar")  um SLM que decide: [(opção, chance), ...]
+    m.gerar(0)                     um SLM de imagens, sons ou vídeos: os números dos tokens
+    """
+
+    def __init__(self, pasta=None):
+        pasta = Path(pasta or Path(__file__).parent)
+        self.sessao, self.redes = None, [None]
+        if (pasta / "modelo.onnx").is_file():
+            import onnxruntime
+
+            f = json.loads((pasta / "modelo.json").read_text(encoding="utf-8"))
+            self.m = {**f["modelo"], "prompt": f.get("prompt", "")}
+            self.sessao = onnxruntime.InferenceSession(str(pasta / "modelo.onnx"), providers=["CPUExecutionProvider"])
+        else:
+            self.m, _ = carregar(pasta)
+            self.redes = [{k: v.astype(np.float32) for k, v in w.items()} for w in comite(pasta)]
+        self.numero = {p: i for i, p in enumerate((self.m["dicionario"] or {"lista": []})["lista"])}
+
+    def _conta(self, m, w, ids):
+        return notas(m, w, ids) if self.sessao is None else self.sessao.run(None, {"tokens": np.asarray(ids, np.int64)})[0]
+
+    def escrever(self, texto, instrucao=None, quantos=60, temperatura=0.7, semente=None):
+        """O que vem depois de ``texto``. O prompt de sistema entra antes do texto, do mesmo jeito que entrou no treino."""
+        d, antes = self.m["dicionario"], " ".join((self.m["prompt"] if instrucao is None else instrucao).split()).rstrip(". ")
+        ids = [self.numero.get(p, 0) for p in cortar((f"Instrução: {antes}. " if antes else "") + texto, d)]
+        dele = ids[len(ids) - len(cortar(texto, d)) :]
+        saiu = continuar(self.m, self.redes[0], ids, quantos, temperatura, self.numero.get("\n"), semente=semente, conta=self._conta)
+        inteiro, comeco = (juntar([d["lista"][i] for i in q], d) for q in (dele + saiu, dele))
+        return inteiro[len(comeco) :]
+
+    def decidir(self, pedido):
+        """Cada opção é um token especial. O softmax sobre eles, na média das redes, é a chance de cada uma."""
+        q = self.m["decisoes"]
+        limpo = "".join(c for c in unicodedata.normalize("NFD", pedido.lower()) if not unicodedata.combining(c))
+        conhece = {p: i for p, i in self.numero.items() if i < q["sep"]}
+        ids = [conhece.get(p, 0) for p in cortar(re.sub("[?!]", " ", limpo).strip(), self.m["dicionario"])][: self.m["contexto"] - 1] + [q["sep"]]
+        if self.sessao is not None:
+            chances = self._conta(self.m, None, ids)
+        else:
+            z = [notas(self.m, w, np.array(ids))[-1][q["sep"] + 1 :].astype(float) for w in self.redes]
+            chances = np.mean([np.exp(x - x.max()) / np.exp(x - x.max()).sum() for x in z], 0)
+        return sorted(((r, float(c)) for r, c in zip(q["rotulos"], chances, strict=True)), key=lambda x: -x[1])
+
+    def gerar(self, tipo=0, temperatura=0.7, semente=None):
+        """Os números dos tokens, na ordem do livro que está em modelo.json."""
+        k = len(self.m["midia"]["livro"])
+        return continuar(self.m, self.redes[0], [k + tipo], self.m["midia"]["tamanho"], temperatura, proibidos=range(k, self.m["vocab"]), semente=semente, conta=self._conta)
+
+
 if __name__ == "__main__":
-    modelo, pesos = carregar(Path(__file__).parent)
-    if modelo["midia"]:
-        # Imagens, sons e vídeos: a saída são os números dos tokens, na ordem do livro que está em modelo.json.
-        k, tipo = len(modelo["midia"]["livro"]), int(sys.argv[1]) if len(sys.argv) > 1 else 0
-        print(continuar(modelo, pesos, [k + tipo], modelo["midia"]["tamanho"], proibidos=range(k, modelo["vocab"])))
-    elif modelo.get("decisoes"):
-        # Decisões: cada opção é um token especial. O softmax sobre eles é a chance de cada uma.
-        d, q = modelo["dicionario"], modelo["decisoes"]
-        numero = {p: i for i, p in enumerate(d["lista"][: q["sep"]])}
-        limpo = "".join(c for c in unicodedata.normalize("NFD", " ".join(sys.argv[1:]).lower()) if not unicodedata.combining(c))
-        ids = [numero.get(p, 0) for p in cortar(re.sub("[?!]", " ", limpo).strip(), d)][: modelo["contexto"] - 1] + [q["sep"]]
-        z = notas(modelo, pesos, np.array(ids))[-1][q["sep"] + 1 :].astype(float)
-        p = np.exp(z - z.max())
-        for c, r in sorted(zip(p / p.sum(), q["rotulos"], strict=True), reverse=True):
-            print(f"{100 * c:5.1f}%  {r}")
+    modelo = Modelo()
+    if modelo.m["midia"]:
+        print(modelo.gerar(int(sys.argv[1]) if len(sys.argv) > 1 else 0))
+    elif modelo.m.get("decisoes"):
+        for opcao, chance in modelo.decidir(" ".join(sys.argv[1:])):
+            print(f"{100 * chance:5.1f}%  {opcao}")
     else:
-        d = modelo["dicionario"]
-        numero = {p: i for i, p in enumerate(d["lista"])}
-        texto = sys.argv[1] if len(sys.argv) > 1 else d["lista"][2]
-        # O prompt de sistema entra antes do texto, do mesmo jeito que entrou no treino.
-        prompt = " ".join((sys.argv[2] if len(sys.argv) > 2 else modelo["prompt"]).split()).rstrip(". ")
-        comeco = [numero.get(p, 0) for p in cortar((f"Instrução: {prompt}. " if prompt else "") + texto, d)]
-        saiu = continuar(modelo, pesos, comeco, parar=numero.get("\n"))
-        n = len(cortar(texto, d))
-        print(juntar([d["lista"][i] for i in comeco[len(comeco) - n :] + saiu], d))
+        inicio = sys.argv[1] if len(sys.argv) > 1 else modelo.m["dicionario"]["lista"][2]
+        print(inicio + modelo.escrever(inicio, sys.argv[2] if len(sys.argv) > 2 else None))

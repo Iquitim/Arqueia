@@ -11,6 +11,8 @@ import { notaCurta } from "./lebre.js";
 import { exemplosDoAgente, ligarSlm, passosSlm, tecnica } from "./slm.js";
 import { ligarDados } from "./abertos/fonte.js";
 import { ligarNucleo, notaPrompt, secaoNucleo } from "./nucleo.js";
+import { avisosHtml, equipeHtml, fichaHtml, fioHtml, ligarEquipe, ligarFio, lugarHtml } from "./equipe/ficha.js";
+import { ligarTrazido, trazidoHtml } from "./codigo/importar.js";
 
 let el, extras = false, testes = {}, ultimo = null;
 const botao = (dado, icone, texto, classe = "") => `<button class="botao ${classe}" ${dado}>${ic(icone)}${texto}</button>`;
@@ -30,13 +32,13 @@ function ligacoes(n) {
   if (!b.entra.length && !b.sai) return "";
   return `<details class="p-secao mais" ${entra.length || !b.entra.length ? "" : "open"}><summary>Ligações</summary><div class="pilha">${b.entra.length ? `<div><span class="sec">Recebe ${b.entra.map(P.tipoEm).join(" e ")}</span>${entra.map((f) => item(f.de, P.fios.indexOf(f))).join("")}${lista("Receber de", "de", fontes)}</div>` : ""}${b.sai ? `<div><span class="sec">Entrega ${P.tipoEm(b.sai)}</span>${sai.map((f) => item(f.para, P.fios.indexOf(f))).join("")}${lista("Entregar para", "para", alvos)}</div>` : ""}</div></details>`;
 }
-const acoes = (n) => `<div class="p-rodape linha">${botao("data-duplicar", "copiar", "Duplicar", "leve")}${botao("data-remover", "lixo", "Remover", "leve")}</div>`;
+const acoes = (n) => `<div class="p-rodape linha">${P.conversa(n) || (n.tipo === "llm" && n.params.modelo) ? botao("data-usar-fora", "fora", "Usar fora", "leve") : ""}${botao("data-duplicar", "copiar", "Duplicar", "leve")}${botao("data-remover", "lixo", "Remover", "leve")}</div>`;
 
 function medidas(cap, a) {
   const m = a?.medidas, f = P.familia(P.no(cap));
   if (!m) return "";
   const it = (v, t) => `<div class="medida"><strong>${v}</strong><small>${t}</small></div>`;
-  if (f === "texto") return `<div class="medidas">${it(num(m.parametros, 0), "parâmetros")}${it(duracao(m.segundos), "de treino")}${m.decide ? "" : it(`${num(m.final, 0)}%`, "de acerto na prova final")}${m.pratica ? it(`${m.pratica.certos} de ${m.pratica.total}`, m.decide ? "pedidos novos decididos certo" : "textos certos na prática") : ""}</div>`;
+  if (f === "texto") return `<div class="medidas">${it(num(m.parametros, 0), m.redes > 1 ? `parâmetros em cada uma das ${m.redes} redes do comitê` : "parâmetros")}${it(duracao(m.segundos), "de treino")}${m.decide ? "" : it(`${num(m.final, 0)}%`, "de acerto na prova final")}${m.pratica ? it(`${m.pratica.certos} de ${m.pratica.total}`, m.decide ? "pedidos novos decididos certo" : "textos certos na prática") : ""}</div>`;
   if (f === "serie") return `<div class="medidas">${it(num(m.erro), "de erro médio")}${it(num(m.final), "na prova final")}</div>`;
   if (m.matriz) return `<div class="medidas">${it(num(m.ajuste, 0), "casos novos na prova")}${it(`${num(m.final, 0)}%`, "de acerto na prova final")}</div>`;
   return `<div class="medidas">${it(num(m.r2 * 100, 0) + "%", "da variação explicada")}${it(num(m.final), "de erro na prova final")}</div>`;
@@ -50,7 +52,7 @@ function secaoModelo(n) {
   const falhou = t?.estado === "falhou" ? `<div class="problema">${esc(t.mensagem)}</div>` : "";
   return `<div class="p-secao">${falhou}${parou}${a?.leitura ? `${a.antiga ? `<p class="sec">Do desenho anterior, versão ${s.uso}:</p>` : ""}${veredito(a.leitura)}${medidas(n.id, a)}` : ""}
     ${quer && !parado ? `${fam === "texto" ? '<p class="sec" data-custo>Calculando o tamanho…</p>' : ""}<div class="linha">${botao("data-treinar", fam === "texto" ? "tocar" : "certo", fam === "texto" ? "Treinar" : s.rascunho ? "Salvar versão" : "Calcular e salvar", "principal")}</div>` : ""}
-    ${a ? `<div class="linha">${botao("data-explorar", "dentro", "Explorar", quer ? "" : "principal")}${s.versoes ? botao("data-aba=versoes", "lista", plural(s.versoes, "versão", "versões")) : ""}</div>` : ""}</div>${rapido(n.id) && P.aprendiz(n.id) ? `${P.aprendiz(n.id).tipo === "lebre" ? notaCurta() : ""}${metodosHtml(n)}` : ""}`;
+    ${a ? `<div class="linha">${botao("data-explorar", "dentro", "Explorar", quer ? "" : "principal")}${s.versoes ? botao("data-aba=versoes", "lista", plural(s.versoes, "versão", "versões")) : ""}${s.uso ? botao("data-usar-fora", "fora", "Usar fora") : ""}</div>` : ""}</div>${rapido(n.id) && P.aprendiz(n.id) ? `${P.aprendiz(n.id).tipo === "lebre" ? notaCurta() : ""}${metodosHtml(n)}` : ""}`;
 }
 /* Todos os métodos pelo nome conhecido, em grupos. Um clique troca, e o teste põe a nota de cada um ao lado. */
 const primeira = (t) => `${t.split(". ")[0].replace(/\.$/, "")}.`;
@@ -70,7 +72,7 @@ function trocaMetodo(n) {
 function solta(n) {
   if (!n.pai || P.caminho(n.pai).has(n.id)) return "";
   const r = P.rivais(n.id)[0];
-  return `<div class="explica"><span>Esta peça está solta e não faz parte do modelo.</span>${r ? `<div class="linha">${botao(`data-trocar="${r.id}"`, "refazer", `Pôr no lugar de ${esc(P.nomeDe(r))}`)}${P.bloco(n).sai === "palpite" ? botao(`data-votar="${r.id}"`, "votacao", "Votar junto") : ""}</div>` : ""}</div>`;
+  return `<div class="explica"><span>${P.familia(P.no(n.pai)) === "equipe" ? "Ninguém chama este agente. Ligue-o a outro." : "Esta peça está solta e não faz parte do modelo."}</span>${r ? `<div class="linha">${botao(`data-trocar="${r.id}"`, "refazer", `Pôr no lugar de ${esc(P.nomeDe(r))}`)}${P.bloco(n).sai === "palpite" ? botao(`data-votar="${r.id}"`, "votacao", "Votar junto") : ""}</div>` : ""}</div>`;
 }
 /* ---------------------------------------------------------------- memória e conhecimento */
 const memoria = (n) => `<div class="pilha">${n.params.itens.map((t, i) => `<div class="lembranca"><span>${esc(t)}</span><button class="icone mini-i" data-esquece="${i}" aria-label="Apagar">${ic("lixo")}</button></div>`).join("") || '<p class="sec">Vazia. Escreva aqui ou diga ao agente: “lembre que…”.</p>'}<form class="linha junta" data-anota><input type="text" placeholder="Nova anotação" maxlength="300" aria-label="Nova anotação"><button class="botao">Guardar</button></form></div>`;
@@ -82,12 +84,14 @@ function grafoFatos(fs) {
 
 /* ---------------------------------------------------------------- painel vazio: o próximo passo */
 function inicio() {
-  const temDados = P.nos.some((n) => n.params.arquivo), caps = P.capsulas().filter((c) => P.familia(c) !== "agente"), pronto = caps.some((c) => S.sit[c.id]?.uso), saiu = P.nos.some((n) => P.comSaida(n) && S.saidas[n.id]), ag = P.capsulas().find((c) => P.familia(c) === "agente"), alvo = caps.find((c) => atual(c.id));
+  const temDados = P.nos.some((n) => n.params.arquivo), caps = P.capsulas().filter((c) => !P.conversa(c)), pronto = caps.some((c) => S.sit[c.id]?.uso), saiu = P.nos.some((n) => P.comSaida(n) && S.saidas[n.id]), ag = P.capsulas().find(P.conversa), alvo = caps.find((c) => atual(c.id));
   const passos = [["Traga dados", "Arraste um arquivo para o canvas, ou acrescente um bloco de dados.", temDados, "data-novo=tabela"], ["Ensine um modelo", "Ligue os dados a um modelo. Ele mostra se aprendeu ou não.", pronto, "data-novo=cap_tabela"], ["Veja como ele pensa", "Explorar abre o modelo e mostra a conta de cada resposta.", false, alvo ? `data-explora="${alvo.id}"` : ""], ["Transforme em decisão", "Regras, melhor escolha, pares, divisão, rota. Depois, Executar.", saiu, `data-novo=${caps.length ? "aplicar" : "regras"}`], ["Converse", "Ligue tudo a um agente e pergunte.", false, ag ? `data-conversa="${ag.id}"` : "data-novo=cap_agente"]];
   return `<div class="p-corpo"><div><h2>${esc(P.nome)}</h2><p class="sec">${P.nos.length ? "Clique em um bloco para ver o que ele faz." : "Comece por um arquivo seu ou por um exemplo."}</p></div><div class="desafios">${passos.map(([t, d, ok, a], i) => `<button class="${ok ? "feito" : ""}" ${a} ${a ? "" : "disabled"}><span>${ok ? "✓" : i + 1}</span><span><b>${t}</b><small>${d}</small></span></button>`).join("")}</div><div class="linha">${botao("data-galeria", "novo", "Exemplos e projetos")}${botao("data-manual", "ajuda", "Manual")}</div></div>`;
 }
 function doFio() {
   const f = P.fios[P.selFio], a = P.no(f.de), b = P.no(f.para), c = cat.blocos;
+  const agentes = fioHtml(f);
+  if (agentes) return `<div class="p-corpo"><h2>${esc(P.nomeDe(a))} → ${esc(P.nomeDe(b))}</h2>${agentes}<div class="linha">${botao("data-remover", "lixo", "Remover ligação")}</div></div>`;
   return `<div class="p-corpo"><h2>Ligação</h2><p><b>${esc(P.nomeDe(a))}</b> entrega ${P.tipoEm(c[a.tipo].sai)} para <b>${esc(P.nomeDe(b))}</b>.</p><div class="linha">${botao("data-remover", "lixo", "Remover ligação")}</div></div>`;
 }
 
@@ -101,15 +105,15 @@ export function pintar() {
   if (mesmo && n && corpo.contains(ativo) && /INPUT|TEXTAREA/.test(ativo.tagName) && !["range", "checkbox"].includes(ativo.type) && ativo.value !== ativo.defaultValue) return;
   if (mesmo && corpo.dataset.segura) return;
   ultimo = `${P.id}/${P.sel}`;
-  if (P.selFio !== null && P.fios[P.selFio]) corpo.innerHTML = doFio();
+  if (P.selFio !== null && P.fios[P.selFio]) { corpo.innerHTML = doFio(); ligarFio(corpo, P.fios[P.selFio]); }
   else if (!n) corpo.innerHTML = P.id ? inicio() : "";
   else {
     const b = P.bloco(n), fam = P.familia(n), s = S.saidas[n.id];
-    corpo.innerHTML = `${cabeca(n, b)}<div class="p-corpo"><p>${esc(b.como)}</p>${fam === "texto" && !P.fonteDe(n.id)?.params.arquivo ? "" : fam ? problemas(n.id) : n.pai ? problemas(n.pai, n.id) : ""}${s?.falta ? `<div class="problema">${esc(s.falta)}</div>` : ""}${solta(n)}
-      ${temGuia(n) ? guia(n) : "arquivo" in n.params ? `${secaoDados(n)}${slmDe(n) && n.params.arquivo ? conferencia(slmDe(n).id) : ""}` : ""}${n.pai ? trocaMetodo(n) : ""}${fam === "texto" ? montarSlm(n) : fam === "agente" ? `<div class="linha">${botao("data-aba=conversa", "fala", "Conversar", "principal")}${botao("data-abrir", "ajustar", n.aberta ? "Recolher" : "Abrir")}</div>${secaoNucleo(n)}${camposHtml(n, extras)}${notaPrompt(n)}` : camposHtml(n, extras)}${n.tipo === "lebre" ? notaCurta() : ""}${n.tipo === "memoria" ? memoria(n) : ""}${n.tipo === "conhecimento" ? conhecimento(n) : ""}
-      ${fam && !["agente", "texto"].includes(fam) ? secaoModelo(n) : ""}
+    corpo.innerHTML = `${cabeca(n, b)}<div class="p-corpo"><p>${esc(b.como)}</p>${fam === "texto" && !P.fonteDe(n.id)?.params.arquivo || fam === "equipe" ? "" : fam ? problemas(n.id) : n.pai ? problemas(n.pai, n.id) : ""}${s?.falta ? `<div class="problema">${esc(s.falta)}</div>` : ""}${solta(n)}
+      ${temGuia(n) ? guia(n) : "arquivo" in n.params ? `${secaoDados(n)}${slmDe(n) && n.params.arquivo ? conferencia(slmDe(n).id) : ""}` : ""}${n.pai ? trocaMetodo(n) : ""}${fam === "texto" ? montarSlm(n) : fam === "agente" ? `<div class="linha">${botao("data-aba=conversa", "fala", "Conversar", "principal")}${botao("data-abrir", "ajustar", n.aberta ? "Recolher" : "Abrir")}${botao("data-codigo", "codigo", "Código")}</div>${avisosHtml(n)}${secaoNucleo(n)}${camposHtml(n, extras)}${notaPrompt(n)}${fichaHtml(n)}` : fam === "equipe" ? equipeHtml(n, extras) : n.tipo === "membro" ? `${lugarHtml(n)}${camposHtml(n, extras)}` : camposHtml(n, extras)}${n.tipo === "lebre" ? notaCurta() : ""}${n.tipo === "codigo" ? trazidoHtml(n) : ""}${n.tipo === "memoria" ? memoria(n) : ""}${n.tipo === "conhecimento" ? conhecimento(n) : ""}
+      ${fam && !["agente", "equipe", "texto"].includes(fam) ? secaoModelo(n) : ""}
       ${s && !s.falta && P.comSaida(n) ? `<div class="p-secao"><b>${esc(s.linha)}</b><div class="linha">${botao(`data-ver-saida="${n.id}"`, "comparar", "Ver resultado")}</div></div>` : ""}
-      ${n.pai && fam === null && P.familia(P.no(n.pai)) !== "agente" && atual(n.pai) && P.caminho(n.pai).has(n.id) ? `<div class="linha">${botao("data-explorar-peca", "dentro", "Ver esta peça por dentro")}</div>` : ""}${ligacoes(n)}${acoes(n)}</div>`;
+      ${n.pai && fam === null && !P.conversa(P.no(n.pai)) && atual(n.pai) && P.caminho(n.pai).has(n.id) ? `<div class="linha">${botao("data-explorar-peca", "dentro", "Ver esta peça por dentro")}</div>` : ""}${ligacoes(n)}${acoes(n)}</div>`;
     ligar(corpo, n);
   }
   comuns(corpo);
@@ -131,19 +135,23 @@ function ligar(c, n) {
   $(".p-nome", c).onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
   if (P.familia(n) === "texto") ligarSlm(c, n);
   if (P.familia(n) === "agente") ligarNucleo(c, n);
+  if (P.conversa(n)) ligarEquipe(c, n, A);
+  ligarTrazido(c, n, pintar);
   if (temGuia(n)) { ligarGuia(c); const s = slmDe(n), ex = $("[data-exemplos-do-agente]", c); if (ex && s) ex.onclick = () => tentar(() => exemplosDoAgente(ex.dataset.exemplosDoAgente, n)); } else if ("arquivo" in n.params && slmDe(n)) ligarConferencia(c, slmDe(n).id);
   ligarCampos(c, n, (k, v, refaz) => {
-    if (n.tipo === "cap_texto" && ["partida", "base"].includes(k)) { tecnica(n, k, v); return; } if (k) { P.guardar(`${n.id}.${k}`); n.params[k] = v; mudou(); C.desenhar(); } if (refaz) pintar(); });
+    if (n.tipo === "cap_texto" && ["partida", "base"].includes(k)) { tecnica(n, k, v); return; }
+    if (n.tipo === "cap_equipe" && k === "forma") { if (v !== n.params.forma) { P.mudarForma(n.id, v); mudou(); redesenha(); } return; }
+    if (k) { P.guardar(`${n.id}.${k}`); n.params[k] = v; mudou(); C.desenhar(); } if (refaz) pintar(); });
   $$("details.mais", c).forEach((d) => { d.ontoggle = () => { if (d.querySelector("[data-campo]")) extras = d.open; }; });
   $$("[data-trazer]", c).forEach((b) => { b.onclick = () => escolher(n); });
   const zona = $(".solta-aqui", c);
   if (zona) { zona.ondragover = (e) => { e.preventDefault(); zona.classList.add("alvo"); }; zona.ondragleave = () => zona.classList.remove("alvo"); zona.ondrop = (e) => { e.preventDefault(); zona.classList.remove("alvo"); trazer(n, [...e.dataTransfer.files]); }; }
-  q("[data-ver-dados]", () => A.abrirDados(n.id)); q("[data-sobre-lebre]", () => A.manual("lebre"));
+  q("[data-codigo]", () => A.codigo(n.id)); q("[data-ver-dados]", () => A.abrirDados(n.id)); q("[data-sobre-lebre]", () => A.manual("lebre"));
   const ml = $(".metodos-lista", c); if (ml) ml.ontoggle = () => lembrar("metodos", ml.open);
   $$("[data-corta]", c).forEach((b) => { b.onclick = () => { P.guardar(); P.fios.splice(Number(b.dataset.corta), 1); mudou(); redesenha(); }; });
   $$("[data-ligar]", c).forEach((s) => { s.onchange = () => { if (s.value) A.ligar(...(s.dataset.ligar === "de" ? [s.value, n.id] : [n.id, s.value])); }; });
   q("[data-duplicar]", () => { P.duplicar(n.id); mudou(); redesenha(); });
-  q("[data-abrir]", () => A.alternar(n.id));
+  q("[data-abrir]", () => A.alternar(n.id)); q("[data-usar-fora]", () => A.usarFora(n.id));
   q("[data-treinar]", () => A.treinar(n.id)); q("[data-explorar]", () => A.explorar(n.id)); q("[data-explorar-peca]", () => A.explorar(n.pai, n.id));
   q("[data-pausar]", () => tentar(() => parar(n.id, false))); q("[data-descartar]", () => tentar(() => parar(n.id, true)));
   q("[data-ver-saida]", () => A.aba("resultado", n.id));
@@ -155,7 +163,7 @@ function ligar(c, n) {
   $$("[data-esquece]", c).forEach((b) => { b.onclick = () => { P.guardar(); n.params[lista].splice(Number(b.dataset.esquece), 1); mudou(); redesenha(); }; });
   const f = $("[data-anota],[data-fato]", c);
   if (f) f.onsubmit = (e) => { e.preventDefault(); const vs = $$("input", f).map((i) => i.value.trim()); if (vs.some((v) => !v)) { recado("Preencha antes de guardar."); return; } P.guardar(); n.params[lista].push(n.tipo === "memoria" ? vs[0] : vs); $$("input", f).forEach((i) => { i.value = ""; i.defaultValue = ""; }); mudou(); ultimo = null; redesenha(); $("[data-anota] input,[data-fato] input", el)?.focus(); };
-  if ($("[data-custo]", c)) custoDe(n.id).then((k) => { const p = $("[data-custo]", c); if (p && k && P.sel === n.id) p.innerHTML = `<b>${num(k.parametros, 0)} parâmetros</b> e um vocabulário de ${num(k.vocabulario, 0)} tokens. O treino deve levar cerca de ${duracao(k.segundos)}.`; }).catch((e) => { const p = $("[data-custo]", c); if (p) p.textContent = e.message; });
+  if ($("[data-custo]", c)) custoDe(n.id).then((k) => { const p = $("[data-custo]", c); if (p && k && P.sel === n.id) p.innerHTML = `<b>${num(k.parametros, 0)} parâmetros</b>${k.redes > 1 ? `, em um comitê de ${k.redes} redes que decidem juntas,` : ""} e um vocabulário de ${num(k.vocabulario, 0)} tokens. O treino deve levar cerca de ${duracao(k.segundos)}.`; }).catch((e) => { const p = $("[data-custo]", c); if (p) p.textContent = e.message; });
 }
 /* Durante o treino, só o que muda é atualizado. */
 export function passo(cap) { const t = S.treinos[cap]; if (P.sel !== cap || !t) return; const p = $("[data-passos]", el); if (p) { p.textContent = `${t.passo} de ${t.total} passos`; const i = $(".p-secao .progresso i", el); if (i) i.style.width = `${(100 * t.passo) / Math.max(1, t.total)}%`; } }

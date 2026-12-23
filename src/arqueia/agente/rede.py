@@ -206,7 +206,7 @@ class McpEndereco(Mcp):
         try:
             with self.http.stream("POST", self.url, json=corpo, headers=h) as r:
                 if r.status_code == 401:
-                    raise ErroArqueia("O serviço exige identificação, e a Arqueia 0.1 ainda não guarda senhas de ferramentas.")
+                    raise ErroArqueia("O serviço exige identificação, e a Arqueia ainda não guarda senhas de ferramentas.")
                 if r.status_code >= 400 and corpo["method"] == "initialize":
                     raise ErroRemoto(r.status_code, "recusou o início")
                 if r.status_code >= 300:
@@ -316,6 +316,11 @@ class A2a:
 
 # ---------------------------------------------------------------- Ollama
 OLLAMA = "http://127.0.0.1:11434"
+AMPLO = 16384  # tokens de contexto, quando o pedido não cabe no que o Ollama abriu
+MAXIMO = 4096  # tokens por resposta, como no motor da Arqueia. Sem limite, um modelo que se repete prende a conversa
+
+
+_amplos: set[tuple[str, str]] = set()
 
 
 def ollama_modelos(base: str = OLLAMA) -> list[str] | None:
@@ -327,16 +332,34 @@ def ollama_modelos(base: str = OLLAMA) -> list[str] | None:
         return None
 
 
-def ollama_conversa(modelo: str, falas: list[dict[str, Any]], ferramentas: list[dict[str, Any]], base: str = OLLAMA) -> tuple[dict[str, Any], list[int] | None]:
+def ollama_conversa(modelo: str, falas: list[dict[str, Any]], ferramentas: list[dict[str, Any]], base: str = OLLAMA, *, pensar: bool = False) -> tuple[dict[str, Any], list[int] | None]:
     """(resposta, [tokens lidos, tokens escritos]). A contagem é a do próprio Ollama, e pode faltar."""
+    opcoes = {"num_predict": MAXIMO, **({"num_ctx": AMPLO} if (base, modelo) in _amplos else {})}
+    corpo = {"model": modelo, "messages": falas, "tools": ferramentas, "stream": False, "think": pensar, "options": opcoes}
+
+    def pedir() -> httpx.Response:
+        return httpx.post(f"{base}/api/chat", json=corpo, timeout=httpx.Timeout(600, connect=3), trust_env=False)
+
     try:
-        r = httpx.post(f"{base}/api/chat", json={"model": modelo, "messages": falas, "tools": ferramentas, "stream": False}, timeout=httpx.Timeout(600, connect=3), trust_env=False)
+        r = pedir()
+        if r.status_code == 400 and "support thinking" in r.text:  # nem todo modelo tem raciocínio para ligar
+            del corpo["think"]
+            r = pedir()
+        if r.status_code == 400 and "context size" in r.text and "num_ctx" not in opcoes:
+            _amplos.add((base, modelo))  # vale para os próximos pedidos, para o modelo não ser aberto de novo a cada um
+            opcoes["num_ctx"] = AMPLO
+            r = pedir()
     except httpx.HTTPError as e:
         raise ErroArqueia("O Ollama não respondeu. Abra o Ollama neste computador ou ligue outro núcleo ao agente.", repr(e)) from e
     if r.status_code == 404:
         raise ErroArqueia(f"O Ollama não tem o modelo {modelo}. Baixe com: ollama pull {modelo}")
+    if r.status_code == 400 and "context size" in r.text:
+        raise ErroArqueia("O pedido e os dados não cabem no contexto do modelo. Ligue menos blocos ao agente ou apague a conversa.", r.text[:300])
     if r.status_code != 200:
         raise ErroArqueia(f"O Ollama recusou o pedido: {r.text[:300]}")
     d = r.json()
     conta = [d.get("prompt_eval_count"), d.get("eval_count")]
-    return d["message"], conta if all(isinstance(n, int) for n in conta) else None
+    m = d["message"]
+    if d.get("done_reason") == "length" and not m.get("tool_calls"):
+        m["content"] = f"{m.get('content') or ''}\n\n(A resposta ficou longa demais e foi cortada aqui.)".strip()
+    return m, conta if all(isinstance(n, int) for n in conta) else None

@@ -3,13 +3,15 @@
 import hashlib
 import socket
 import time
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from arqueia.abertos import baixar as bx
-from arqueia.abertos import fichas, maquina
+from arqueia.abertos import fichas, maquina, relatorio
+from arqueia.abertos.maquina import Placa
 from arqueia.abertos.modelos import ABERTO, Abertos
 from arqueia.api.app import criar
 from arqueia.config import Pastas
@@ -253,3 +255,36 @@ def test_durante_o_fine_tuning_a_conversa_espera(lab, com_llm, monkeypatch):
     monkeypatch.setattr(lab.abertos, "ocupado", lambda: True)
     with pytest.raises(ErroArqueia, match="fine-tuning em andamento"):
         lab.abertos.conversar("aberto:x/y", [])
+
+
+def test_fica_onde_for_mais_rapido(lab, monkeypatch, tmp_path):
+    """O modelo pequeno pode ser mais rápido no processador. Mede uma vez, guarda e não mede de novo."""
+    f = tmp_path / "m.gguf"
+    f.write_bytes(b"GGUF" + bytes(100))
+    ref, feitos = lab.abertos.trazer(f), []
+    monkeypatch.setattr(lab.abertos, "_placas", [Placa("Vulkan0", "NVIDIA GeForce RTX 5070", 12 * 2**30, 11 * 2**30, True)])
+    ritmo = {"Vulkan0": 90.0, None: 180.0}
+
+    def conversar(q, *_a, **_x):
+        feitos.append(q.placa)
+        return {"cancelado": False, "texto": "um", "chamadas": [], "uso": {"completion_tokens": 40}, "ritmo": ritmo[q.placa], "pensou": "", "cortou": False}
+
+    monkeypatch.setattr(lab.abertos.motor, "conversar", conversar)
+    lab.abertos.conversar(ref, [])
+    lab.abertos.conversar(ref, [])
+    assert feitos == ["Vulkan0", None, None, None] and lab.abertos.pref.d["onde"][ref] == "processador"
+    ritmo["Vulkan0"] = 300.0
+    assert lab.abertos.testar(ref)["onde"] == "NVIDIA GeForce RTX 5070" and lab.abertos.pedido(ref).placa == "Vulkan0"
+    monkeypatch.setattr(lab.abertos, "_placas", [])
+    assert lab.abertos.pedido(ref).placa is None  # a placa saiu do computador
+
+
+def test_relatorio_nao_conta_nada_da_pessoa(lab, tmp_path):
+    f = tmp_path / "contrato do silva.gguf"
+    f.write_bytes(b"GGUF" + bytes(100))
+    lab.abertos.pref.d["medidos"][lab.abertos.trazer(f)] = 41.0
+    lab.abertos.pref.d["medidos"]["aberto:granite-4-350m/x.gguf"] = 180.0
+    lab.dep.criar("Projeto secreto")
+    t = relatorio.escrever(lab.abertos)
+    assert "arquivo GGUF próprio: 41 tokens" in t and "granite-4-350m/x.gguf: 180" in t and t.rstrip().endswith("O que aconteceu:")
+    assert not [q for q in ("contrato", "secreto", str(tmp_path), Path.home().name) if q.lower() in t.lower()]

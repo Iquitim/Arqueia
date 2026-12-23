@@ -20,7 +20,7 @@ from arqueia.erros import ErroArqueia, NaoAchado
 
 FORMATO = 1
 _ID = re.compile(r"^[a-z0-9]{8,32}$")
-_NOME_ARQ = re.compile(r"^(projeto\.json|conversa\.json|dados/[a-z0-9]{8,64}\.(npz|txt|json)|versoes/[A-Za-z0-9_-]{1,40}/\d{1,6}/(modelo\.json|pesos\.npz))$")
+_NOME_ARQ = re.compile(r"^(projeto\.json|conversa\.json|equipe/[A-Za-z0-9_-]{1,40}(-prova\.json|\.jsonl)|dados/[a-z0-9]{8,64}\.(npz|txt|json)|versoes/[A-Za-z0-9_-]{1,40}/\d{1,6}/(modelo\.json|pesos\.npz))$")
 ELO = "arquivo.json"  # em que arquivo .arqueia o projeto foi salvo; só deste computador
 MAX_PACOTE, MAX_ITENS = 2 * 1024**3, 20_000
 

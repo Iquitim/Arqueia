@@ -1,5 +1,5 @@
 /* As abas do alto: os projetos abertos, um ao lado do outro. Cada aba lembra o desfazer, o bloco escolhido e a posição do canvas. */
-import { $, $$, api, avisar, dialogo, esc, ic, lembrar, ouvir, recado, tentar } from "./base.js";
+import { $, $$, aoFechar, api, avisar, dialogo, esc, ic, lembrar, ouvir, recado, tentar } from "./base.js";
 import { P } from "./projeto.js";
 import { S, abrirProjeto, treinando } from "./estado.js";
 import { C } from "./canvas.js";
@@ -60,7 +60,7 @@ export const fechar = (id = P.id) => com(async () => {
 const perguntar = (nome) => new Promise((r) => {
   let q = null;
   const d = dialogo("Salvar no arquivo antes de fechar?", `<p>${esc(nome)} está atrás do projeto. Sem salvar, as mudanças continuam guardadas na Arqueia, em Projetos.</p><div class="linha fim"><button class="botao" data-cancela>Cancelar</button><button class="botao" data-nao>Fechar sem salvar</button><button class="botao principal" data-sim>Salvar e fechar</button></div>`, (e) => { for (const [k, v] of [["cancela", null], ["nao", "nao"], ["sim", "sim"]]) $(`[data-${k}]`, e).onclick = () => { q = v; e.close(); }; }, "pequeno");
-  (d || $("#dialogo")).addEventListener("close", () => r(q), { once: true });
+  aoFechar(d || $("#dialogo"), () => r(q));
 });
 /* Também para o projeto que foi excluído. */
 export function tirar(id) { l = l.filter((a) => a.id !== id); delete vistas[id]; guardar(); pintar(); }

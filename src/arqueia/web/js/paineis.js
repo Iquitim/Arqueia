@@ -6,7 +6,7 @@ const LUGARES = { esquerda: ["À esquerda", "painel_e"], direita: ["À direita",
 const PADRAO = () => ({ lugar: { blocos: "esquerda", detalhes: "direita", doca: "embaixo" }, tam: { esquerda: 226, direita: 344, embaixo: 290 }, estado: { blocos: "aberto", detalhes: "aberto", doca: "aberto" } });
 const LIMITES = { esquerda: [180, 620], direita: [180, 720], embaixo: [120, 900] }, CENTRO = 300;
 /* ``meu``: a pessoa arrumou os painéis, e a arrumação dela manda. Antes disso, eles se ajustam ao tamanho da janela. */
-let st = PADRAO(), foco = false, raiz, meu = false, porte = "";
+let st = PADRAO(), foco = false, raiz, meu = false, porte = "", codigo = null;
 function arranjo() {
   const { width: w, height: h } = raiz.getBoundingClientRect(), p = PADRAO();
   p.tam = { esquerda: w < 1200 ? 200 : w >= 2200 ? 280 : 226, direita: w < 1200 ? 300 : w >= 2200 ? 430 : 344, embaixo: h > w ? 480 : h >= 1200 ? 400 : h >= 860 ? 320 : h < 700 ? 230 : 290 };
@@ -28,7 +28,16 @@ function teto(l) {
   const o = l === "esquerda" ? "direita" : "esquerda", e = st.estado[em(o)], outra = e === "oculto" ? 0 : e === "faixa" ? 38 : Math.min(st.tam[o], w * 0.4);
   return Math.max(min, Math.min(max, w - CENTRO - outra));
 }
+/* A vista Código usa a direita. À esquerda ficam o canvas e, embaixo dele, Detalhes. ``largura`` é quanto ela tem para cada parte do canvas. */
+export function comCodigo(op) { codigo = op; document.body.classList.toggle("com-codigo", !!op); if (op) foco = false; aplicar(); }
+function aplicarCodigo() {
+  const baixa = raiz.getBoundingClientRect().height < 560;
+  raiz.style.gridTemplateColumns = `0px minmax(0, 1fr) minmax(0, ${codigo.largura}fr)`; raiz.style.gridTemplateRows = `minmax(0, 1fr) ${baixa ? "0px" : "minmax(0, .85fr)"}`;
+  for (const [k, l] of [["blocos", "esquerda"], ["detalhes", "embaixo"], ["doca", "direita"]]) { const p = painel(k), e = k === "detalhes" && !baixa ? "aberto" : "oculto"; p.dataset.lugar = l; p.dataset.estado = e; p.inert = e === "oculto"; }
+  avisar("paineis");
+}
 export function aplicar() {
+  if (codigo) { aplicarCodigo(); return; }
   const medida = (l) => { const e = st.estado[em(l)]; return foco || e === "oculto" ? "0px" : e === "faixa" ? "38px" : `${Math.min(teto(l), st.tam[l])}px`; };
   raiz.style.gridTemplateColumns = `${medida("esquerda")} minmax(0, 1fr) ${medida("direita")}`;
   raiz.style.gridTemplateRows = `minmax(0, 1fr) ${medida("embaixo")}`;
@@ -49,12 +58,12 @@ export function mover(k, lugar) {
   if (antes !== "embaixo" && lugar !== "embaixo") [st.tam[antes], st.tam[lugar]] = [st.tam[lugar], st.tam[antes]]; /* a largura vai com o painel */
   guardar(); aplicar();
 }
-export function mudar(k, estado) { st.estado[k] = estado; guardar(); aplicar(); }
-export const abrir = (k) => { if (foco) alternarFoco(); if (st.estado[k] === "aberto") return; if (meu) mudar(k, "aberto"); else { st.estado[k] = "aberto"; aplicar(); } };
+export function mudar(k, estado) { if (codigo) codigo.fechar(); st.estado[k] = estado; guardar(); aplicar(); }
+export const abrir = (k) => { if (codigo) { if (k === "detalhes") return; codigo.fechar(); } if (foco) alternarFoco(); if (st.estado[k] === "aberto") return; if (meu) mudar(k, "aberto"); else { st.estado[k] = "aberto"; aplicar(); } };
 export const alternar = (k) => mudar(k, st.estado[k] === "aberto" ? "oculto" : "aberto");
 export const estado = (k) => st.estado[k];
-export function alternarFoco() { foco = !foco; aplicar(); if (foco) recado("Modo foco. F11 volta aos painéis."); }
-export function padrao() { meu = false; porte = ""; foco = false; lembrar("paineis", null); ajustar(); aplicar(); recado("Os painéis voltaram ao lugar de origem e se ajustam à janela."); }
+export function alternarFoco() { if (codigo) codigo.fechar(); foco = !foco; aplicar(); if (foco) recado("Modo foco. F11 volta aos painéis."); }
+export function padrao() { if (codigo) codigo.fechar(); meu = false; porte = ""; foco = false; lembrar("paineis", null); ajustar(); aplicar(); recado("Os painéis voltaram ao lugar de origem e se ajustam à janela."); }
 
 /* Menus. Um item pode fazer algo, ligar e desligar (``liga``), ser uma escolha (``marca``) ou abrir outros ao lado (``sub``). */
 let menuAberto = null;

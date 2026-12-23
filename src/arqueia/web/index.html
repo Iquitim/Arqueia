@@ -14,13 +14,16 @@
 <link rel="stylesheet" href="css/janelas.css">
 <link rel="stylesheet" href="css/ajustes.css">
 <link rel="stylesheet" href="css/catalogo.css">
+<link rel="stylesheet" href="css/equipe.css">
+<link rel="stylesheet" href="css/usar-fora.css">
+<link rel="stylesheet" href="css/codigo.css">
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
 <div id="app">
   <header id="topo">
     <div class="marca"><img class="logo so-claro" src="img/Arqueia-logo-horizontal.svg" alt="ArqueIA"><img class="logo so-escuro" src="img/Arqueia-logo-horizontal-fundo-escuro.svg" alt="ArqueIA"><button class="botao leve" data-acao="galeria" data-ic="pasta" data-dica="Projetos e exemplos (Ctrl+O)">Projetos</button><span class="nome-projeto"><input id="projeto-nome" maxlength="80" aria-label="Nome do projeto"><span class="junto"><button class="botao" data-acao="salvar" data-ic="salvar" data-dica="Salvar em um arquivo .arqueia (Ctrl+S)">Salvar</button><button class="botao" data-acao="menu_arquivo" data-ic="desce" aria-label="Salvar como e abrir arquivo" aria-haspopup="menu"></button></span><small id="salvo" role="status"></small></span><nav id="trilha" class="linha" aria-label="Onde estou"></nav></div>
-    <div class="acoes"><button class="botao leve" data-acao="busca" data-ic="lupa" data-dica="Buscar blocos e ações (Ctrl+K)" aria-label="Buscar"><span>Buscar</span> <kbd>Ctrl K</kbd></button><button class="botao leve" data-acao="catalogo" data-ic="globo" aria-label="Catálogo" data-dica="Modelos e dados abertos"><span>Catálogo</span></button><button class="botao leve" data-acao="exibir" data-ic="janela" aria-label="Exibir" aria-haspopup="menu" data-dica="O que aparece na tela"><span>Exibir</span></button><button class="icone" data-acao="tema"></button><button class="icone" data-acao="manual" data-ic="ajuda" aria-label="Manual" data-dica="Manual (F1)"></button><button class="botao principal" data-acao="executar" data-ic="tocar" data-dica="Leva os dados por todo o fluxo (Ctrl+Enter)">Executar</button></div>
+    <div class="acoes"><button class="botao leve oculto" id="servico-topo" data-acao="servico" data-dica="Outros programas podem usar os seus modelos agora"></button><button class="botao leve" data-acao="busca" data-ic="lupa" data-dica="Buscar blocos e ações (Ctrl+K)" aria-label="Buscar"><span>Buscar</span> <kbd>Ctrl K</kbd></button><button class="botao leve" data-acao="catalogo" data-ic="globo" aria-label="Catálogo" data-dica="Modelos e dados abertos"><span>Catálogo</span></button><button class="botao leve" data-acao="exibir" data-ic="janela" aria-label="Exibir" aria-haspopup="menu" data-dica="O que aparece na tela"><span>Exibir</span></button><button class="icone" data-acao="tema"></button><button class="icone" data-acao="manual" data-ic="ajuda" aria-label="Manual" data-dica="Manual (F1)"></button><button class="botao principal" data-acao="executar" data-ic="tocar" data-dica="Leva os dados por todo o fluxo (Ctrl+Enter)">Executar</button></div>
   </header>
   <nav id="abas" aria-label="Abas dos projetos"></nav>
   <main id="estudio">
@@ -31,11 +34,13 @@
     </section>
     <aside data-painel="detalhes" aria-label="Detalhes"></aside>
     <section data-painel="doca" aria-label="Resultados, conversa, treino e versões"></section>
+    <section id="codigo" class="oculto" aria-label="Código"></section>
   </main>
 </div>
 <div id="explorar" class="oculto" role="dialog" aria-modal="true" aria-labelledby="ex-titulo"></div>
 <dialog id="catalogo" aria-labelledby="cat-titulo"></dialog>
 <dialog id="dialogo" aria-labelledby="dialogo-titulo"></dialog>
+<dialog id="permissao" class="pequeno" aria-labelledby="permissao-titulo"></dialog>
 <div id="dica" class="oculto" role="tooltip"></div>
 <div id="recado" class="oculto" role="status"></div>
 </body>

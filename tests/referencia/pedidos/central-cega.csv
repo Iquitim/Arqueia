@@ -1,0 +1,34 @@
+pedido;usar;central
+quem vai receber atrasado;Prever casos;não
+o pedido da vera está em perigo;Prever casos;não
+quais entregas do oeste vão atrasar;Prever casos;não
+tem muito atraso previsto;Prever casos;não
+qual a entrega mais complicada;Prever casos;não
+em que ordem eu entrego;Rota do dia;não
+qual a segunda parada;Rota do dia;não
+dá quantos quilômetros a volta toda;Rota do dia;não
+me mostra o percurso;Rota do dia;não
+quem eu atendo primeiro na rua;Rota do dia;não
+quantos entregadores na segunda;Entregadores;não
+precisa de mais gente amanhã;Entregadores;não
+qual o tamanho do time no domingo;Entregadores;não
+três entregadores bastam;Entregadores;não
+distância de 18 com chuva atrasa;Risco de atraso;não
+e se forem 10 itens à noite;Risco de atraso;não
+calcula um pedido de 5 km no sul;Risco de atraso;não
+supondo 20 itens;Risco de atraso;não
+quantos pedidos vêm na quinta;Demanda da semana;não
+semana que vem vai ser corrida;Demanda da semana;não
+vai ter muito pedido no sábado;Demanda da semana;não
+qual a previsão para os próximos 3 dias;Demanda da semana;não
+prepara uma mensagem para a rita;Redator de avisos;não
+escreve um texto pedindo desculpa;Redator de avisos;não
+anota aí que o davi mudou de endereço;Memória: guardar;não
+lembre que quinta tem reunião;Memória: guardar;não
+o que está na sua memória;Memória: ler;não
+lê as anotações;Memória: ler;não
+quem dirige a moto;Grafo de conhecimento;não
+qual região o bruno atende;Grafo de conhecimento;não
+olá;Conversar;não
+valeu mesmo;Conversar;não
+em que você pode ajudar;Conversar;não

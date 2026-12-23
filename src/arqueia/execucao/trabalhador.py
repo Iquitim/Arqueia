@@ -18,7 +18,7 @@ from arqueia.familias.texto import decidir as dc
 from arqueia.familias.texto import instrucoes as it
 from arqueia.familias.texto import treino as tr
 from arqueia.familias.texto.amostragem import Amostragem
-from arqueia.familias.texto.modelo import ModeloTexto, herdar
+from arqueia.familias.texto.modelo import ModeloTexto, herdar, juntar, separar
 from arqueia.familias.texto.pedacos import QUEBRA, Dicionario
 from arqueia.familias.texto.receita import Receita
 
@@ -36,7 +36,7 @@ class Preparo:
         self.instrucoes: list[it.Linha] = []
         self.novas: list[it.Linha] = []  # as que ele não estudou
         self.separador = cfg.get("separador", "")
-        self.base, self.pesos = _ler_base(cfg.get("base"))
+        self.base, self.pesos, self.outros = _ler_base(cfg.get("base"))
         self._ler_dados(cfg)
         self.receita = Receita.de(cfg["params"])
         if (q := cfg["params"].get("omite")) is not None and not self.midia:
@@ -65,16 +65,19 @@ class Preparo:
         self.corpus = tr.corpus_de_texto(texto, p["modo"], int(p["vocabulario"]), self.contexto, dic)
 
 
-    def partida(self, pecas: list[dict[str, Any]]) -> dict[str, np.ndarray] | None:
-        """No fine-tuning, uma cópia dos pesos do modelo pronto. Do zero, nada: serão sorteados."""
-        return {k: v.copy() for k, v in herdar(self.base, self.pesos, pecas, self.corpus.vocab, self.contexto).items()} if self.base else None
+    def partida(self, pecas: list[dict[str, Any]], qual: int = 0) -> dict[str, np.ndarray] | None:
+        """No fine-tuning, uma cópia dos pesos do modelo pronto. Do zero, nada: serão sorteados. ``qual``: a rede do comitê."""
+        pesos = self.outros[qual - 1] if 0 < qual <= len(self.outros) else self.pesos
+        return {k: v.copy() for k, v in herdar(self.base, pesos, pecas, self.corpus.vocab, self.contexto).items()} if self.base else None
 
 
-def _ler_base(arq: str | None) -> tuple[dict[str, Any] | None, dict[str, np.ndarray]]:
+def _ler_base(arq: str | None) -> tuple[dict[str, Any] | None, dict[str, np.ndarray], list[dict[str, np.ndarray]]]:
     if not arq:
-        return None, {}
+        return None, {}, []
     d = aq.desempacotar(Path(arq).read_bytes())
-    return json.loads(str(d.pop("modelo"))), {k[2:]: v for k, v in d.items() if k.startswith("w/")}
+    modelo = json.loads(str(d.pop("modelo")))
+    pesos, *outros = separar(d)
+    return modelo, pesos, outros
 
 
 def guardar_ponto(destino: Path, m: ModeloTexto, e: tr.Estado, assinatura: str) -> None:
@@ -184,36 +187,57 @@ def _rodar(cfg: dict[str, Any], canal: Any, parar: Any) -> None:
             guardar_ponto(ponto, m, estado, cfg["assinatura"])
             canal.send(("pausado", {"passo": estado.passo}))
             return
-    _concluir(cfg, canal, m, pr, estado, basico)
+    try:
+        _concluir(cfg, canal, m, pr, estado, basico, parar.is_set)
+    except _Pausa:  # a primeira rede já está pronta no ponto guardado: ao voltar, só as outras recomeçam
+        guardar_ponto(ponto, m, estado, cfg["assinatura"])
+        canal.send(("pausado", {"passo": estado.passo}))
 
 
-def _concluir(cfg: dict[str, Any], canal: Any, m: ModeloTexto, pr: Preparo, e: tr.Estado, basico: tuple[float, float]) -> None:
+class _Pausa(Exception):
+    """A pessoa pediu para parar enquanto o resto do comitê aprendia."""
+
+
+def _concluir(cfg: dict[str, Any], canal: Any, m: ModeloTexto, pr: Preparo, e: tr.Estado, basico: tuple[float, float], parar: Any) -> None:
     """Fica com o melhor ponto da prova de ajuste e só então faz a prova final."""
     for k, v in e.melhor.items():
         m.w[k][...] = v
     c = pr.corpus
     aj, fi = tr.medir(m, c.ajuste, c), tr.medir(m, c.final, c)
-    pratica = dc.prova(m, c.dic, pr.decisoes, pr.partes[2]) if pr.decisoes and c.dic else prova_pratica(m, c, pr.separador)
+    redes, passos = [m], [e.melhor_passo]
+    if pr.decisoes:
+        for i in range(1, dc.COMITE):
+            q, x = _outra(cfg, pr, i, None, parar)
+            redes.append(q)
+            passos.append(x.melhor_passo)
+        pr.decisoes["comite"] = dc.COMITE
+    pratica = dc.prova(redes, c.dic, pr.decisoes, pr.partes[2]) if pr.decisoes and c.dic else prova_pratica(m, c, pr.separador)
     medidas = {
         "acerto": 100 * aj.acerto, "erro": aj.erro, "final": 100 * fi.acerto, "basico": 100 * basico[1], "erro_basico": basico[0], "parametros": m.parametros, "segundos": round(e.segundos, 2),
-        "melhor_passo": e.melhor_passo, "passos": e.passo, "parou_cedo": e.passo < int(cfg["params"]["passos"]), "pratica": pratica, "decide": bool(pr.decisoes), "instrucao": it.prova(m, c.dic, pr.novas) if c.dic and pr.novas else None, "pedacos": [int((q >= 0).sum()) for q in (c.estudo, c.ajuste, c.final)], "avisos": [c.aviso] if c.aviso else [],
+        "melhor_passo": e.melhor_passo, "passos": e.passo, "parou_cedo": e.passo < int(cfg["params"]["passos"]), "pratica": pratica, "decide": bool(pr.decisoes), "redes": len(redes), "instrucao": it.prova(m, c.dic, pr.novas) if c.dic and pr.novas else None, "pedacos": [int((q >= 0).sum()) for q in (c.estudo, c.ajuste, c.final)], "avisos": [c.aviso] if c.aviso else [],
     }
-    if pr.decisoes and e.melhor_passo:
-        m = _com_tudo(cfg, pr, e.melhor_passo)
+    if pr.decisoes:
+        # Com a nota já dada, todas aprendem de novo, agora também com os pedidos da prova, até o mesmo passo. Nenhum exemplo fica sem uso.
+        redes = [_outra(cfg, pr, i, p, parar)[0] if p else q for i, (q, p) in enumerate(zip(redes, passos, strict=True))]
     modelo = {"pecas": cfg["pecas"], "vocab": c.vocab, "contexto": m.contexto, "dicionario": c.dic.guardar() if c.dic else None, "midia": pr.midia, "decisoes": pr.decisoes, "instrucoes": it.resumir(pr.instrucoes), "curva_estudo": _ralear(e.curva_estudo), "curva_prova": e.curva_prova, "escritos": e.escritos}
-    aq.gravar(Path(cfg["saida"]), aq.empacotar({**{f"w/{k}": v for k, v in m.w.items()}, "erros": aj.por_trecho, **_antes(pr, m), "ficha": np.array(json.dumps({"modelo": modelo, "medidas": medidas}))}))
+    aq.gravar(Path(cfg["saida"]), aq.empacotar({**juntar(redes), "erros": aj.por_trecho, **_antes(pr, m), "ficha": np.array(json.dumps({"modelo": modelo, "medidas": medidas}))}))
     canal.send(("pronto", {}))
 
 
-def _com_tudo(cfg: dict[str, Any], pr: Preparo, passos: int) -> ModeloTexto:
-    """Decisões: com a nota já dada, aprende de novo, agora também com os pedidos da prova, até o mesmo passo. Nenhum exemplo fica sem uso."""
-    par, c = cfg["params"], pr.corpus
-    m = ModeloTexto(cfg["pecas"], c.vocab, pr.contexto, int(par["semente"]), pr.partida(cfg["pecas"]))
-    tudo = replace(c, estudo=np.concatenate([c.estudo, c.ajuste, c.final]))
-    e = tr.Estado()
-    for _ in tr.treinar(m, tudo, int(par["passos"]), int(par["lote"]), par["taxa"] / 1000, int(par["semente"]), e, lambda: e.passo >= passos, receita=replace(pr.receita, paciencia=0)):
+def _outra(cfg: dict[str, Any], pr: Preparo, qual: int, ate: int | None, parar: Any) -> tuple[ModeloTexto, tr.Estado]:
+    """Uma rede do comitê, com a própria semente. Com ``ate``, estuda tudo e para nesse passo. Sem ele, fica com o melhor ponto da prova."""
+    par, c, semente = cfg["params"], pr.corpus, int(cfg["params"]["semente"]) + 1000 * qual
+    m, e, rec = ModeloTexto(cfg["pecas"], c.vocab, pr.contexto, semente, pr.partida(cfg["pecas"], qual)), tr.Estado(), pr.receita
+    if ate:
+        c, rec = replace(c, estudo=np.concatenate([c.estudo, c.ajuste, c.final])), replace(rec, paciencia=0)
+    for _ in tr.treinar(m, c, int(par["passos"]), int(par["lote"]), par["taxa"] / 1000, semente, e, lambda: parar() or bool(ate) and e.passo >= ate, receita=rec):
         pass
-    return m
+    if parar():
+        raise _Pausa
+    if not ate:
+        for k, v in e.melhor.items():
+            m.w[k][...] = v
+    return m, e
 
 
 def _antes(pr: Preparo, m: ModeloTexto) -> dict[str, np.ndarray]:

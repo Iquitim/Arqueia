@@ -12,7 +12,7 @@ from arqueia.dominio.entradas import MAX_CELULA_TEXTO
 from arqueia.dominio.grafo import Fio, Grafo, No
 from arqueia.dominio.tabela import Tabela
 from arqueia.erros import ErroArqueia
-from arqueia.exemplos import dados
+from arqueia.exemplos import dados, equipes
 from arqueia.familias.midia import pedacos as md
 from arqueia.servico import entrada, leitura
 
@@ -266,6 +266,9 @@ EXEMPLOS: dict[str, tuple[str, str, str, str, Any]] = {
     "clientes": ("Clientes que podem sair", "pessoa", "Do dado à decisão", "Prevê quem vai cancelar, calcula quanto está em jogo, decide a ação e escolhe quem recebe oferta dentro do orçamento.", clientes),
     "combinar": ("Comprar e combinar", "pares", "Pesquisa operacional", "Atinge a meta gastando menos e forma as melhores duplas. Só otimização, sem modelo.", combinar),
     "oficina": ("Planejar o dia", "plano", "Pesquisa operacional", "Escolher tarefas, dividir entre pessoas e montar a rota, sem nenhum modelo treinado.", oficina),
+    "equipe": ("Uma equipe na central", "pessoa", "Equipe de agentes", "Um supervisor decide quem responde: um agente cuida das entregas e outro das pessoas. Três SLMs pequenos, sem LLM.", equipes.supervisor),
+    "manha": ("O resumo da manhã", "recorrente", "Equipe de agentes", "Três agentes em sequência, cada um com a sua parte: a demanda, a escala e o que sai primeiro.", equipes.sequencia),
+    "retencao": ("Cada cliente, um caminho", "caminhos", "Equipe de agentes", "Um grafo com condição: quem tem risco alto de sair vai para a oferta, e os outros, para o acompanhamento.", equipes.grafo),
     "desenhos": ("Criar desenhos", "imagem", "Imagem", "O mesmo Transformer dos textos, aprendendo a pintar quadradinho por quadradinho.", _midia("desenhos", "Formas coloridas", "Desenhista", 48, 900, "desenhos")),
     "sons": ("Criar sons", "fala", "Som", "Subidas, descidas, sirenes e bipes, escritos em fatias de som.", _midia("sons", "Efeitos curtos", "Sonoplasta", 48, 700, "sons")),
     "videos": ("Criar vídeos", "tocar", "Vídeo", "Oito quadros minúsculos. Para acertar, ele precisa entender movimento.", _midia("videos", "Bolas em movimento", "Animador", 48, 700, "videos")),
@@ -277,6 +280,10 @@ def lista() -> list[dict[str, str]]:
 
 
 def abrir(lab: Laboratorio, qual: str, nome: str = "") -> str:
+    return montar(lab, qual, nome)[0]
+
+
+def montar(lab: Laboratorio, qual: str, nome: str = "") -> tuple[str, Mesa]:
     if qual not in EXEMPLOS:
         raise ErroArqueia("Este exemplo não existe.")
     pid = lab.dep.criar(nome or EXEMPLOS[qual][0])
@@ -293,7 +300,7 @@ def abrir(lab: Laboratorio, qual: str, nome: str = "") -> str:
     except Exception:
         lab.excluir(pid)
         raise
-    return pid
+    return pid, m
 
 
 def _por_treinado(lab: Laboratorio, pid: str, g: Grafo, cap: str, qual: str) -> None:

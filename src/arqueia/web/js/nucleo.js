@@ -1,7 +1,7 @@
 /* O núcleo de um agente: o modelo de linguagem que decide. Aqui se escolhe, se ensina e se vê o que ele decidiu. */
-import { $, $$, api, avisar, esc, ic, recado, tentar } from "./base.js";
+import { $, $$, api, avisar, esc, ic, num, recado, tentar } from "./base.js";
 import { P } from "./projeto.js";
-import { S, garantir, mudou, treinando, treinar, usar } from "./estado.js";
+import { S, atualizar, garantir, mudou, treinando, treinar, usar } from "./estado.js";
 import { barras } from "./graficos.js";
 import { exemplosDoAgente, paraDecidir } from "./slm.js";
 import { A, C } from "./canvas.js";
@@ -55,7 +55,16 @@ export async function ensinar(slm) {
   await garantir();
   if (!(await treinar(slm))) return;
   const s = S.sit[slm], n = s?.salva;
-  if (n && s.uso !== n) await usar(slm, n); else recado(`${P.nomeDe(P.no(slm))} ${s.em_uso.leitura.placar}. Já dá para conversar.`);
+  if (n && s.uso !== n) { const ag = P.nos.find((q) => q.tipo === "cap_agente" && P.nucleo(q.id)?.id === slm); if (ag) await trocar(ag.id, slm, n); else await usar(slm, n); } else recado(`${P.nomeDe(P.no(slm))} ${s.em_uso.leitura.placar}. Já dá para conversar.`);
+}
+/* A versão nova só entra sozinha se não for pior que a atual nos mesmos pedidos. */
+async function trocar(ag, slm, n) {
+  const { usou, contra: k } = await api(`/projetos/${P.id}/agente/${ag}/avaliacoes/trocar`, { corpo: { n } }), nome = P.nomeDe(P.no(slm));
+  await atualizar(); avisar("versoes", slm);
+  const placar = k?.total ? `acerta ${num(k.depois, 0)} de ${num(k.total, 0)} pedidos novos, e a anterior acertava ${num(k.antes, 0)}` : "";
+  const ver = { nome: "Ver a comparação", faz: () => A.aba("avaliacoes", ag) };
+  if (usou) recado(`${nome}: a versão ${n} está em uso${placar ? `. Ela ${placar}` : ""}.${k?.novas.length ? ` Agora ele conhece ${k.novas.join(", ")}.` : ""}`);
+  else recado(k?.total ? `${nome}: a versão ${n} foi pior e ficou guardada, sem uso. Ela ${placar}.` : `${nome}: a versão ${n} está pronta, sem uso. Não há pedidos em comum para comparar com a atual.`, ver);
 }
 export function ligarNucleo(c, n) {
   const q = (s, f) => { const b = $(s, c); if (b) b.onclick = () => { b.disabled = true; tentar(() => f(b)).finally(() => { b.disabled = false; }); }; };
@@ -70,7 +79,8 @@ export const chancesHtml = (l) => barras(l, "largas");
 export const foraDoVocabulario = (l) => (l?.length ? `<p class="aviso-texto">Não conhece: ${esc(l.join(", "))}.</p>` : "");
 export function decisaoHtml(i) {
   const n = i.no && P.no(i.no);
-  return `<details class="passo-agente decisao${i.duvida ? " duvida" : ""}" open><summary>${ic("caminhos")}<b>${esc(n ? P.nomeDe(n) : "Núcleo")}</b><span>${i.duvida ? "ficou em dúvida" : `escolheu ${esc(i.chances[0][0])}`}</span></summary>${chancesHtml(i.chances)}${foraDoVocabulario(i.desconhecidas)}</details>`;
+  const s = i.situacao || (i.duvida ? "duvida" : "sei"), [icone, diz] = { sei: ["caminhos", `escolheu ${esc(i.chances[0][0])}`], duvida: ["ajuda", `ficou em dúvida: ${i.chances[0][1] >= 0.6 ? "há palavras que ele não conhece" : "nenhuma opção se destacou"}`], nao_sei: ["fechar", `não sabe responder: ${i.chances[0][0] === "Fora do assunto" ? "parece fora do assunto" : "não conhece nenhuma palavra do pedido"}`] }[s];
+  return `<details class="passo-agente decisao ${s}" open><summary>${ic(icone)}<b>${esc(n ? P.nomeDe(n) : "Núcleo")}</b><span>${diz}</span></summary>${chancesHtml(i.chances)}${foraDoVocabulario(i.desconhecidas)}</details>`;
 }
 /* Na dúvida, as opções aparecem abertas. Depois de uma resposta, dá para corrigir. */
 export function escolhasHtml(i, livre) {

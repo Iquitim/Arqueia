@@ -6,6 +6,7 @@ import re
 from datetime import date, timedelta
 
 from arqueia.agente.ferramentas import simples
+from arqueia.dominio import relogio
 from arqueia.dominio.tabela import Tabela, ler_data
 
 _DIAS = ("segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo")
@@ -14,7 +15,7 @@ _PERTO = (("depois de amanha", 2), ("amanha", 1), ("anteontem", -2), ("ontem", -
 
 
 def hoje() -> date:
-    return date.today()
+    return relogio.hoje()
 
 
 def coluna(t: Tabela) -> str | None:

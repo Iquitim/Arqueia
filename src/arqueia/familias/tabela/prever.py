@@ -70,6 +70,21 @@ def distancias(e, x):
     return np.sqrt(np.maximum((x**2).sum(1)[:, None] + (e["x"] ** 2).sum(1)[None] - 2 * x @ e["x"].T, 0))
 
 
+def mais_perto(e, x):
+    """Os ``k`` vizinhos de cada caso, do mais perto ao mais longe.
+
+    A distância é arredondada em uma fração ínfima do maior caso do treino, e o empate fica com a linha que vem antes.
+    Sem isso, o último algarismo da conta escolheria entre dois vizinhos iguais, e outro programa escolheria diferente.
+    """
+    passo = passo_vizinhos(e)
+    d = np.maximum((x**2).sum(1)[:, None] + (e["x"] ** 2).sum(1)[None] - 2 * x @ e["x"].T, 0)
+    return np.argsort(np.round(d / passo), 1, kind="stable")[:, : int(e["k"])]
+
+
+def passo_vizinhos(e):
+    return max(float((e["x"] ** 2).sum(1).max()), 1e-9) * 1e-12
+
+
 def camadas_rede(e, x):
     """Os números que saem de cada camada, da entrada à saída, antes da curva final."""
     out = [x]
@@ -94,8 +109,7 @@ def metodo(tipo, e, x, tarefa, classes):
     if tipo == "vizinhos":
         out = []
         for i in range(0, len(x), 512):
-            perto = np.argsort(distancias(e, x[i : i + 512]), 1, kind="stable")[:, : int(e["k"])]
-            y = e["y"][perto]
+            y = e["y"][mais_perto(e, x[i : i + 512])]
             out.append(np.stack([(y == q).mean(1) for q in range(classes)], 1) if c else y.mean(1))
         return np.concatenate(out)
     if tipo == "linear":

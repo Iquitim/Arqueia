@@ -185,6 +185,7 @@ node tests/tela/codigo.mjs                         # código nos frameworks
 node tests/tela/importar.mjs                       # importar projetos de agentes
 node tests/tela/exibir.mjs                         # menu Exibir, fios e Organizar
 node tests/tela/tamanhos.mjs claro 1               # monitores, em três partes: 1, 2 e 3
+uv run python docs/guia/fonte/produto.py            # monta o guia.html a partir do texto
 node docs/guia/equipes.mjs                         # prints de equipes, código e Usar fora
 node docs/guia/gerar.mjs                           # demais prints e guia em PDF
 uv run --group build python empacotar/montar.py    # portátil (em zip e já aberto), instalador e SHA-256 em dist/
@@ -200,7 +201,7 @@ O instalador precisa do [Inno Setup 6](https://jrsoftware.org/isinfo.php). Para 
 | `specs`, `docs/decisoes.md` | Especificações e decisões do projeto |
 | `empacotar` | Portátil e instalador |
 | `ferramentas` | Treino dos exemplos que vão prontos, busca do motor e listas do catálogo de modelos e do fine-tuning |
-| `docs/guia` | O guia, em HTML e PDF, e o programa que tira os prints |
+| `docs/guia` | O guia, em HTML e PDF, o texto dele em `fonte/` e os programas que tiram os prints |
 | `docs/maquetes` | Maquetes usadas antes do código |
 | `marca` | Logo e símbolo originais |
 | `build`, `dist` | Gerados: o caminho e o resultado do empacotamento |

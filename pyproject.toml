@@ -47,7 +47,7 @@ faulthandler_timeout = 90  # um teste parado mostra onde parou
 [tool.ruff]
 line-length = 120
 cache-dir = "build/ruff"
-extend-exclude = ["build", "dist"]
+extend-exclude = ["build", "dist", "docs/guia/fonte"]
 target-version = "py314"
 src = ["src", "tests"]
 
